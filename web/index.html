@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TriGame Ascendant — Ascendant Sanctum</title>
+<style>
+  :root {
+    --bg: #0b0a14; --panel: rgba(18, 16, 32, 0.88); --ink: #e8e2f2;
+    --muted: #a79fc0; --gold: #e3b341; --crimson: #c93a44; --violet: #8b6fd8;
+    --line: rgba(227, 179, 65, 0.35);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; overflow: hidden; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    cursor: grab; touch-action: none; }
+  #gl:active { cursor: grabbing; }
+  .panel { position: absolute; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px); }
+  #titlebar { top: 12px; left: 12px; max-width: 340px; }
+  #titlebar h1 { margin: 0; font-size: 19px; letter-spacing: 0.14em; font-weight: 650;
+    background: linear-gradient(90deg, var(--gold), #f2d492, var(--violet));
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #titlebar p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+  #modes { top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px;
+    padding: 8px; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
+  #modes button, #controls button { background: #241f42; color: var(--ink);
+    border: 1px solid #453d75; border-radius: 7px; padding: 6px 11px; font-size: 13px;
+    cursor: pointer; }
+  #modes button:hover, #controls button:hover { border-color: var(--gold); }
+  #modes button.active { background: linear-gradient(135deg, var(--crimson), #6d3fb8);
+    border-color: var(--gold); color: #fff; }
+  #controls { top: 12px; right: 12px; font-size: 13px; display: grid; gap: 6px; }
+  #controls label { display: flex; gap: 7px; align-items: center; color: var(--muted); }
+  #controls select { background: #241f42; color: var(--ink); border: 1px solid #453d75;
+    border-radius: 6px; padding: 4px 6px; }
+  #stats { left: 12px; bottom: 12px; font-size: 12.5px; line-height: 1.55;
+    font-variant-numeric: tabular-nums; min-width: 230px; }
+  #stats b { color: var(--gold); font-weight: 600; }
+  #help { right: 12px; bottom: 12px; font-size: 12.5px; color: var(--muted);
+    max-width: 320px; line-height: 1.5; }
+  #help b { color: var(--ink); }
+  #shiphud { left: 50%; bottom: 12px; transform: translateX(-50%); display: none;
+    gap: 14px; align-items: center; font-size: 12.5px; }
+  #shiphud .bar { width: 110px; height: 8px; background: #2a2450; border-radius: 4px;
+    overflow: hidden; margin-top: 3px; }
+  #shiphud .fill { height: 100%; transition: width 0.15s; }
+  #radar { background: rgba(10, 18, 24, 0.9); border: 1px solid var(--line); border-radius: 50%; }
+  #target-box { position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px;
+    border: 1.5px solid var(--gold); border-radius: 4px; display: none;
+    pointer-events: none; box-shadow: 0 0 12px rgba(227, 179, 65, 0.45) inset; }
+  #raycast { position: absolute; inset: 0; width: 100%; height: 100%; display: none;
+    background: #0b0a14; }
+  #fallback { position: absolute; inset: 0; display: none; place-items: center;
+    padding: 24px; text-align: center; color: var(--muted); }
+  @media (max-width: 900px) {
+    #titlebar { display: none; } #help { display: none; }
+    #modes { top: auto; bottom: 86px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="raycast"></canvas>
+<div id="target-box"></div>
+
+<div class="panel" id="titlebar">
+  <h1>TRIGAME ASCENDANT</h1>
+  <p>Ascendant Sanctum — one persistent world, every perspective.
+     Axiom Zeta Innovations · WebGL2 cel engine, no dependencies.<br><a href="./studio.html" style="color:var(--gold)">Open Ascendant Studio (editor) →</a></p>
+</div>
+
+<nav class="panel" id="modes" aria-label="Camera perspective">
+  <button data-mode="orbit" class="active">Orbit</button>
+  <button data-mode="fp">First-person</button>
+  <button data-mode="iso">Isometric</button>
+  <button data-mode="ship">Spacecraft 6DOF</button>
+  <button data-mode="cinematic">Cinematic</button>
+  <button data-mode="raycast">Raycast 2.5D</button>
+</nav>
+
+<div class="panel" id="controls">
+  <label>Quality
+    <select id="profile">
+      <option value="low">Low</option>
+      <option value="balanced" selected>Balanced</option>
+      <option value="high">High</option>
+      <option value="cinematic">Cinematic</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="opt-outlines" checked> Silhouette outlines</label>
+  <label><input type="checkbox" id="opt-shadows" checked> Shadow map</label>
+  <label><input type="checkbox" id="opt-bloom" checked> Bloom post pass</label>
+  <label><input type="checkbox" id="opt-adaptive" checked> Adaptive resolution</label>
+  <div style="display:flex;gap:6px">
+    <button id="btn-pause">Pause sim</button>
+    <button id="btn-reset-view">Reset view</button>
+  </div>
+</div>
+
+<div class="panel" id="stats">starting…</div>
+<div class="panel" id="help"></div>
+
+<div class="panel" id="shiphud">
+  <canvas id="radar" width="118" height="118"></canvas>
+  <div>
+    <div>Energy <span id="ship-energy-v"></span>
+      <div class="bar"><div class="fill" id="ship-energy" style="background:var(--gold)"></div></div></div>
+    <div>Shield <span id="ship-shield-v"></span>
+      <div class="bar"><div class="fill" id="ship-shield" style="background:#57c8dc"></div></div></div>
+    <div>Hull <span id="ship-hull-v"></span>
+      <div class="bar"><div class="fill" id="ship-hull" style="background:var(--crimson)"></div></div></div>
+    <div id="ship-target" style="margin-top:5px;color:var(--gold)"></div>
+    <div id="ship-speed" style="color:var(--muted)"></div>
+  </div>
+</div>
+
+<div id="fallback"><div>
+  <h2>WebGL2 unavailable</h2>
+  <p>This runtime needs a WebGL2-capable browser. The Python CPU reference
+     backend still works: <code>python3 -m trigame_ascendant demo</code></p>
+</div></div>
+
+<script type="module" src="./engine/main.js"></script>
+</body>
+</html>

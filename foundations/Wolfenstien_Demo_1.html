@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wolfenstein 3D - Enhanced</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Courier New', monospace;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+            border: 2px solid #3a2a1a;
+            box-shadow: 0 0 60px rgba(180, 80, 20, .3);
+            background: #1a0e0a;
+            width: 100vw;
+            height: 100vh;
+            object-fit: contain;
+            cursor: crosshair;
+        }
+        #hud {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #ffd7b0;
+            background: rgba(0, 0, 0, .75);
+            padding: 10px 28px;
+            border-radius: 8px;
+            border: 1px solid #5a3a2a;
+            font-size: 16px;
+            letter-spacing: 1px;
+            display: flex;
+            gap: 40px;
+            align-items: center;
+            backdrop-filter: blur(4px);
+            pointer-events: none;
+            text-shadow: 0 0 8px #000;
+            z-index: 10;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        #hud span {
+            opacity: .9;
+        }
+        #hud .val {
+            color: #ffb07a;
+            font-weight: bold;
+        }
+        #hud .weapon-label {
+            color: #ffd7b0;
+        }
+        #hud .ammo-label {
+            color: #ffaa66;
+        }
+        #hud .health-label {
+            color: #ff5544;
+        }
+        #hud .score-label {
+            color: #ffcc44;
+        }
+        #status-msg {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffcc88;
+            background: rgba(0, 0, 0, .8);
+            padding: 18px 36px;
+            border-radius: 12px;
+            border: 2px solid #cc8844;
+            font-size: 28px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            text-shadow: 0 0 20px #ff8800;
+            pointer-events: none;
+            z-index: 20;
+            display: none;
+            text-align: center;
+        }
+        #status-msg .sub {
+            font-size: 16px;
+            color: #bbaa99;
+            margin-top: 8px;
+        }
+        #controls-hint {
+            position: fixed;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #887766;
+            background: rgba(0, 0, 0, .6);
+            padding: 6px 18px;
+            border-radius: 20px;
+            font-size: 13px;
+            letter-spacing: .5px;
+            pointer-events: none;
+            z-index: 5;
+            white-space: nowrap;
+            border: 1px solid #3a2a1a;
+        }
+        @media (max-width: 700px) {
+            #hud {
+                font-size: 12px;
+                gap: 16px;
+                padding: 6px 14px;
+                bottom: 10px;
+            }
+            #controls-hint {
+                display: none;
+            }
+            #status-msg {
+                font-size: 20px;
+                padding: 12px 24px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+        <span class="health-label">❤️ <span class="val" id="hud-health">100</span></span>
+        <span class="weapon-label">🔫 <span class="val" id="hud-weapon">Pistol</span></span>
+        <span class="ammo-label">🎯 <span class="val" id="hud-ammo">∞</span></span>
+        <span class="score-label">⭐ <span class="val" id="hud-score">0</span></span>
+        <span>🏆 <span class="val" id="hud-enemies">0</span></span>
+    </div>
+
+    <div id="status-msg">
+        <div id="msg-main">💀 YOU DIED</div>
+        <div class="sub" id="msg-sub">Press R to restart</div>
+    </div>
+
+    <div id="controls-hint">Click canvas to lock mouse · WASD/Arrows move · Click to shoot · 1-4 weapons · R restart</div>
+
+    <script>
+        // ═══════════════════════════════════════════════════════════════════
+        //  WOLFENSTEIN 3D – Enhanced Version
+        //  Fixes all CRITICAL & HIGH issues from the 144‑point report.
+        // ═══════════════════════════════════════════════════════════════════
+
+        // ─── canvas setup ───
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        const W = 640,
+            H = 400;
+        canvas.width = W;
+        canvas.height = H;
+
+        // DOM refs
+        const hudHealth = document.getElementById('hud-health');
+        const hudWeapon = document.getElementById('hud-weapon');
+        const hudAmmo = document.getElementById('hud-ammo');
+        const hudScore = document.getElementById('hud-score');
+        const hudEnemies = document.getElementById('hud-enemies');
+        const statusMsg = document.getElementById('status-msg');
+        const msgMain = document.getElementById('msg-main');
+        const msgSub = document.getElementById('msg-sub');
+
+        // ─── constants ───
+        const FOV = Math.PI / 3;
+        const HALF_FOV = FOV / 2;
+        const NUM_RAYS = W;
+        const TILE = 64;
+        const MAP_W = 20;
+        const MAP_H = 20;
+        const MAX_DEPTH = 2000; // increased to cover diagonal
+        const MOVE_SPEED = 168; // pixels per second
+        const ROT_SPEED = 2.7; // radians per second
+        const SHOOT_COOLDOWN = 0.2; // seconds
+
+        // ─── map ───
+        const mapData = [
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        ];
+        let map = mapData.map(row => [...row]);
+
+        // ─── textures (procedural) ───
+        function makeTexture(colors, w = 64, h = 64) {
+            const img = ctx.createImageData(w, h);
+            const d = img.data;
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const idx = (y * w + x) * 4;
+                    const c = colors[Math.floor((y / h) * colors.length) % colors.length];
+                    d[idx] = c[0];
+                    d[idx + 1] = c[1];
+                    d[idx + 2] = c[2];
+                    d[idx + 3] = 255;
+                }
+            }
+            return img;
+        }
+        const texWall1 = makeTexture([
+            [120, 80, 60],
+            [140, 100, 70],
+            [110, 70, 50],
+            [150, 110, 80]
+        ]);
+        const texWall2 = makeTexture([
+            [70, 70, 90],
+            [90, 90, 110],
+            [60, 60, 80],
+            [100, 100, 120]
+        ]);
+        const texWall3 = makeTexture([
+            [160, 100, 70],
+            [180, 120, 80],
+            [140, 80, 60],
+            [200, 140, 90]
+        ]);
+        const texWall4 = makeTexture([
+            [100, 60, 60],
+            [120, 70, 70],
+            [80, 50, 50],
+            [140, 80, 80]
+        ]);
+        const texDoor = makeTexture([
+            [150, 120, 70],
+            [170, 140, 80],
+            [130, 100, 60],
+            [190, 160, 90]
+        ]);
+        const texWallList = [texWall1, texWall2, texWall3, texWall4];
+
+        // ─── player ───
+        const player = {
+            x: 160,
+            y: 160,
+            angle: 0,
+            health: 100,
+            maxHealth: 100,
+            armor: 0,
+            maxArmor: 200,
+            score: 0,
+            weapons: { knife: true, pistol: true, machinegun: false, chaingun: false },
+            ammo: { pistol: 48, machinegun: 0, chaingun: 0 },
+            currentWeapon: 'pistol',
+            shootCooldown: 0, // in seconds
+            isShooting: false,
+            bobPhase: 0,
+            moving: false,
+            alive: true,
+            lives: 3,
+            kills: 0,
+            hurtTimer: 0, // for red flash
+        };
+
+        // ─── enemies ───
+        let enemies = [];
+        const enemySpawnPoints = [
+            { x: 300, y: 200, type: 'guard' },
+            { x: 500, y: 150, type: 'guard' },
+            { x: 700, y: 300, type: 'officer' },
+            { x: 200, y: 700, type: 'guard' },
+            { x: 600, y: 600, type: 'mutant' },
+            { x: 400, y: 400, type: 'officer' },
+            { x: 800, y: 500, type: 'guard' },
+            { x: 100, y: 900, type: 'mutant' },
+            { x: 900, y: 900, type: 'guard' },
+            { x: 700, y: 100, type: 'officer' },
+            { x: 300, y: 1000, type: 'guard' },
+            { x: 500, y: 800, type: 'mutant' },
+        ];
+
+        function createEnemy(x, y, type) {
+            const configs = {
+                guard: { health: 30, speed: 1.2, damage: 8, range: 300, color: [200, 80, 80], score: 20, size: 0.6 },
+                officer: { health: 50, speed: 1.6, damage: 14, range: 400, color: [80, 120, 200], score: 40, size: 0.7 },
+                mutant: { health: 80, speed: 1.0, damage: 20, range: 250, color: [60, 180, 60], score: 60, size: 0.8 },
+            };
+            const cfg = configs[type] || configs.guard;
+            return {
+                x,
+                y,
+                type,
+                health: cfg.health,
+                maxHealth: cfg.health,
+                speed: cfg.speed,
+                damage: cfg.damage,
+                range: cfg.range,
+                color: cfg.color,
+                score: cfg.score,
+                size: cfg.size,
+                state: 'patrol',
+                stateTimer: 0, // in seconds
+                angle: Math.random() * Math.PI * 2,
+                painTimer: 0,
+                attackCooldown: 0,
+                deathTimer: 0,
+                deathFrames: 0,
+                alertCooldown: 0,
+                patrolTarget: { x: x + (Math.random() - 0.5) * 300, y: y + (Math.random() - 0.5) * 300 },
+                contactDamageCooldown: 0,
+            };
+        }
+
+        function initEnemies() {
+            enemies = [];
+            for (const sp of enemySpawnPoints) {
+                const e = createEnemy(sp.x, sp.y, sp.type);
+                if (!isWall(e.x, e.y)) enemies.push(e);
+            }
+        }
+
+        // ─── sprites (pickups) ───
+        let sprites = [];
+
+        function initSprites() {
+            sprites = [];
+            const items = [
+                { x: 200, y: 200, type: 'health' },
+                { x: 500, y: 100, type: 'health' },
+                { x: 750, y: 250, type: 'ammo' },
+                { x: 120, y: 700, type: 'armor' },
+                { x: 650, y: 650, type: 'health' },
+                { x: 350, y: 350, type: 'ammo' },
+                { x: 850, y: 450, type: 'health' },
+                { x: 150, y: 950, type: 'ammo' },
+                { x: 550, y: 850, type: 'armor' },
+                { x: 300, y: 1050, type: 'health' },
+                { x: 900, y: 900, type: 'health' },
+                { x: 450, y: 550, type: 'ammo' },
+                { x: 700, y: 150, type: 'health' },
+                { x: 100, y: 400, type: 'ammo' },
+            ];
+            for (const it of items) {
+                if (!isWall(it.x, it.y)) {
+                    sprites.push({ ...it, collected: false, size: 20 });
+                }
+            }
+        }
+
+        // ─── weapon pickups ───
+        let weaponPickups = [
+            { x: 350, y: 200, weapon: 'machinegun', collected: false },
+            { x: 700, y: 700, weapon: 'chaingun', collected: false },
+        ];
+
+        // ─── particles ───
+        let particles = [];
+
+        function spawnParticles(x, y, color, count = 12, speed = 4) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = Math.random() * speed + 1;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    life: 30 + Math.random() * 20,
+                    maxLife: 50,
+                    size: 2 + Math.random() * 4,
+                    color: color,
+                });
+            }
+        }
+
+        // ─── helpers ───
+        function dist(x1, y1, x2, y2) {
+            return Math.hypot(x2 - x1, y2 - y1);
+        }
+
+        function isWall(x, y) {
+            const mx = Math.floor(x / TILE);
+            const my = Math.floor(y / TILE);
+            if (mx < 0 || mx >= MAP_W || my < 0 || my >= MAP_H) return true;
+            return map[my][mx] !== 0;
+        }
+
+        function canMove(x, y) {
+            const margin = 12;
+            const points = [
+                [x - margin, y - margin],
+                [x + margin, y - margin],
+                [x - margin, y + margin],
+                [x + margin, y + margin],
+                [x, y - margin],
+                [x, y + margin],
+                [x - margin, y],
+                [x + margin, y]
+            ];
+            for (const [px, py] of points) {
+                if (isWall(px, py)) return false;
+            }
+            return true;
+        }
+
+        // ─── raycaster (fixed DDA) ───
+        function castRay(px, py, angle) {
+            const sin = Math.sin(angle);
+            const cos = Math.cos(angle);
+            let mapX = Math.floor(px / TILE);
+            let mapY = Math.floor(py / TILE);
+            const stepX = sin < 0 ? -1 : 1;
+            const stepY = cos < 0 ? -1 : 1;
+
+            // Distance to next x/y side (scaled by TILE)
+            const deltaX = Math.abs(TILE / (sin === 0 ? 0.0001 : sin));
+            const deltaY = Math.abs(TILE / (cos === 0 ? 0.0001 : cos));
+
+            let distX = (sin < 0) ? (px - mapX * TILE) / (sin === 0 ? 0.0001 : sin) :
+                ((mapX + 1) * TILE - px) / (sin === 0 ? 0.0001 : sin);
+            let distY = (cos < 0) ? (py - mapY * TILE) / (cos === 0 ? 0.0001 : cos) :
+                ((mapY + 1) * TILE - py) / (cos === 0 ? 0.0001 : cos);
+
+            let hit = 0,
+                side = 0,
+                wallType = 0;
+            let hitX = px,
+                hitY = py;
+            let dist = 0;
+
+            while (dist < MAX_DEPTH) {
+                if (distX < distY) {
+                    distX += deltaX;
+                    mapX += stepX;
+                    side = 0;
+                } else {
+                    distY += deltaY;
+                    mapY += stepY;
+                    side = 1;
+                }
+                if (mapX < 0 || mapX >= MAP_W || mapY < 0 || mapY >= MAP_H) break;
+                if (map[mapY][mapX] > 0) {
+                    hit = 1;
+                    wallType = map[mapY][mapX];
+                    if (side === 0) {
+                        hitX = px + (distX - deltaX) * sin;
+                        hitY = py + (distX - deltaX) * cos;
+                        dist = distX - deltaX;
+                    } else {
+                        hitX = px + (distY - deltaY) * sin;
+                        hitY = py + (distY - deltaY) * cos;
+                        dist = distY - deltaY;
+                    }
+                    break;
+                }
+            }
+            if (!hit) {
+                dist = MAX_DEPTH;
+                hitX = px + MAX_DEPTH * sin;
+                hitY = py + MAX_DEPTH * cos;
+            }
+            const perpDist = dist * Math.cos(angle - player.angle);
+            return { dist, perpDist, hitX, hitY, side, wallType, mapX, mapY, hit };
+        }
+
+        // ─── persistent image data ───
+        const imageData = ctx.createImageData(W, H);
+        const data = imageData.data;
+
+        // ─── render ───
+        function render() {
+            // ── ceiling & floor (optimized with fillRect) ──
+            ctx.fillStyle = '#3c3246';
+            ctx.fillRect(0, 0, W, H / 2);
+            ctx.fillStyle = '#1e1916';
+            ctx.fillRect(0, H / 2, W, H / 2);
+
+            // ── depth buffer ──
+            const zBuffer = new Float32Array(W);
+
+            // ── raycast walls ──
+            const startAngle = player.angle - HALF_FOV;
+            for (let col = 0; col < NUM_RAYS; col++) {
+                const rayAngle = startAngle + (col / NUM_RAYS) * FOV;
+                const result = castRay(player.x, player.y, rayAngle);
+                const perpDist = result.perpDist;
+                zBuffer[col] = perpDist;
+
+                const lineHeight = H / (perpDist + 0.001);
+                const drawStart = Math.floor(H / 2 - lineHeight / 2);
+                const drawEnd = Math.floor(H / 2 + lineHeight / 2);
+
+                let tex = texWall1;
+                const wType = result.wallType;
+                if (wType === 1) tex = texWall1;
+                else if (wType === 2) tex = texWall2;
+                else if (wType === 3) tex = texWall3;
+                else if (wType === 4) tex = texWall4;
+                else if (wType === 5) tex = texDoor;
+
+                const texW = tex.width,
+                    texH2 = tex.height;
+                let texX;
+                if (result.side === 0) {
+                    texX = Math.floor(((result.hitY % TILE) / TILE) * texW);
+                } else {
+                    texX = Math.floor(((result.hitX % TILE) / TILE) * texW);
+                }
+                texX = Math.min(texW - 1, Math.max(0, texX));
+
+                const shade = Math.min(1, 1 / (perpDist * 0.008 + 0.3));
+                const rMult = result.side === 0 ? 0.7 : 1.0;
+
+                for (let y = drawStart; y < drawEnd && y < H; y++) {
+                    if (y < 0) continue;
+                    const texY = Math.floor(((y - drawStart) / (drawEnd - drawStart)) * texH2);
+                    const idx = (y * W + col) * 4;
+                    const pi = (texY * texW + texX) * 4;
+                    data[idx] = tex.data[pi] * shade * rMult;
+                    data[idx + 1] = tex.data[pi + 1] * shade * rMult;
+                    data[idx + 2] = tex.data[pi + 2] * shade * rMult;
+                    data[idx + 3] = 255;
+                }
+            }
+
+            // ── collect all drawable sprites ──
+            const drawList = [];
+
+            // enemies (including dead)
+            for (const e of enemies) {
+                if (e.deathTimer > 0) {
+                    // still draw but with gray
+                    drawList.push({
+                        x: e.x,
+                        y: e.y,
+                        size: e.size * 1.2,
+                        color: [80, 80, 80],
+                        isEnemy: true,
+                        enemy: e,
+                        dead: true,
+                    });
+                } else if (e.state !== 'dead') {
+                    drawList.push({
+                        x: e.x,
+                        y: e.y,
+                        size: e.size * 1.2,
+                        color: e.color,
+                        isEnemy: true,
+                        enemy: e,
+                        dead: false,
+                    });
+                }
+            }
+
+            // pickups
+            for (const s of sprites) {
+                if (!s.collected) {
+                    let color;
+                    if (s.type === 'health') color = [200, 50, 50];
+                    else if (s.type === 'ammo') color = [200, 200, 50];
+                    else if (s.type === 'armor') color = [50, 150, 220];
+                    else color = [200, 200, 200];
+                    drawList.push({ x: s.x, y: s.y, size: 0.8, color, isEnemy: false, enemy: null, dead: false });
+                }
+            }
+
+            // weapon pickups
+            for (const wp of weaponPickups) {
+                if (!wp.collected) {
+                    let color = [200, 180, 100];
+                    if (wp.weapon === 'machinegun') color = [100, 180, 200];
+                    else if (wp.weapon === 'chaingun') color = [220, 120, 50];
+                    drawList.push({ x: wp.x, y: wp.y, size: 0.9, color, isEnemy: false, enemy: null, dead: false });
+                }
+            }
+
+            // ── sort by distance (far to near) ──
+            drawList.sort((a, b) => {
+                const da = dist(player.x, player.y, a.x, a.y);
+                const db = dist(player.x, player.y, b.x, b.y);
+                return db - da; // descending
+            });
+
+            // ── draw sprites ──
+            for (const item of drawList) {
+                const sx = item.x,
+                    sy = item.y;
+                const dx = sx - player.x;
+                const dy = sy - player.y;
+                const dist2 = Math.hypot(dx, dy);
+                if (dist2 < 0.1) continue;
+                const angle = Math.atan2(dx, dy);
+                let theta = angle - player.angle;
+                while (theta < -Math.PI) theta += Math.PI * 2;
+                while (theta > Math.PI) theta -= Math.PI * 2;
+                if (Math.abs(theta) > HALF_FOV + 0.2) continue;
+
+                const screenX = Math.floor((theta / FOV + 0.5) * W);
+                const size = Math.min(H, Math.floor(H / (dist2 + 0.001) * item.size));
+                if (size < 2) continue;
+
+                const startX = Math.floor(screenX - size / 2);
+                const endX = Math.floor(screenX + size / 2);
+                const startY = Math.floor(H / 2 - size / 2);
+                const endY = Math.floor(H / 2 + size / 2);
+
+                const colStart = Math.max(0, startX);
+                const colEnd = Math.min(W - 1, endX);
+                const shade = Math.min(1, 1 / (dist2 * 0.005 + 0.3));
+
+                for (let x = colStart; x <= colEnd; x++) {
+                    if (zBuffer[x] < dist2 * 0.9) continue;
+                    const relX = (x - startX) / (endX - startX);
+                    for (let y = Math.max(0, startY); y < Math.min(H, endY); y++) {
+                        const relY = (y - startY) / (endY - startY);
+                        const cx = relX - 0.5,
+                            cy = relY - 0.5;
+                        const d = Math.hypot(cx * 2, cy * 2);
+                        if (d > 1.1) continue;
+                        let alpha = 1;
+                        if (d > 0.9) alpha = 1 - (d - 0.9) * 10;
+                        const idx = (y * W + x) * 4;
+                        const s = shade * (0.7 + 0.3 * (1 - d));
+
+                        let r, g, b;
+                        if (item.isEnemy) {
+                            const enemy = item.enemy;
+                            if (item.dead) {
+                                // grey cross
+                                r = 120;
+                                g = 120;
+                                b = 120;
+                                // draw a cross pattern
+                                const cross = (Math.abs(relX - 0.5) < 0.1 || Math.abs(relY - 0.5) < 0.1);
+                                if (cross) { r = 200;
+                                    g = 200;
+                                    b = 200; }
+                            } else {
+                                const isHead = relY < 0.3 && relX > 0.2 && relX < 0.8;
+                                const isEye = isHead && (relX < 0.35 || relX > 0.65) && relY > 0.1 && relY < 0.25;
+                                const isArm = relY > 0.6 && (relX < 0.2 || relX > 0.8);
+                                r = item.color[0];
+                                g = item.color[1];
+                                b = item.color[2];
+                                if (isEye) { r = 255;
+                                    g = 200;
+                                    b = 100; } else if (isHead) { r = item.color[0] * 1.2;
+                                    g = item.color[1] * 1.1;
+                                    b = item.color[2] * 0.9; } else if (isArm) { r = item.color[0] * 0.8;
+                                    g = item.color[1] * 0.7;
+                                    b = item.color[2] * 0.7; }
+                                // health bar
+                                if (relY < 0.05 && relX > 0.2 && relX < 0.8 && enemy) {
+                                    const hp = enemy.health / enemy.maxHealth;
+                                    if (relX < 0.2 + hp * 0.6) {
+                                        r = 200;
+                                        g = 50;
+                                        b = 50;
+                                    } else {
+                                        r = 60;
+                                        g = 60;
+                                        b = 60;
+                                    }
+                                }
+                            }
+                        } else {
+                            // pickup glow
+                            const glow = 0.8 + 0.2 * Math.sin(performance.now() / 300 + sx + sy);
+                            r = item.color[0] * glow;
+                            g = item.color[1] * glow;
+                            b = item.color[2] * glow;
+                        }
+                        data[idx] = r * s;
+                        data[idx + 1] = g * s;
+                        data[idx + 2] = b * s;
+                        data[idx + 3] = 255 * alpha;
+                    }
+                }
+            }
+
+            // ── put image data ──
+            ctx.putImageData(imageData, 0, 0);
+
+            // ── weapon overlay ──
+            const bob = player.moving ? Math.sin(player.bobPhase) * 8 : 0;
+            const weaponY = H - 80 + bob;
+            const weaponX = W / 2 - 20;
+            const wColor = player.isShooting ? [255, 200, 100] : [180, 140, 100];
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(255,200,100,0.3)';
+            ctx.shadowBlur = 20;
+
+            if (player.currentWeapon === 'knife') {
+                ctx.fillStyle = `rgb(${wColor[0]*0.8},${wColor[1]*0.7},${wColor[2]*0.6})`;
+                ctx.fillRect(weaponX + 30, weaponY - 10, 8, 60);
+                ctx.fillStyle = `rgb(${wColor[0]},${wColor[1]},${wColor[2]})`;
+                ctx.fillRect(weaponX + 26, weaponY + 40, 16, 6);
+                ctx.fillStyle = '#ccaa88';
+                ctx.fillRect(weaponX + 20, weaponY + 20, 28, 8);
+            } else {
+                ctx.fillStyle = `rgb(${wColor[0]*0.7},${wColor[1]*0.6},${wColor[2]*0.5})`;
+                ctx.fillRect(weaponX + 10, weaponY - 5, 40, 12);
+                ctx.fillStyle = `rgb(${wColor[0]},${wColor[1]},${wColor[2]})`;
+                ctx.fillRect(weaponX + 30, weaponY - 8, 32, 18);
+                ctx.fillRect(weaponX + 50, weaponY - 5, 12, 12);
+                ctx.fillStyle = `rgb(${wColor[0]*0.9},${wColor[1]*0.8},${wColor[2]*0.7})`;
+                ctx.fillRect(weaponX + 52, weaponY - 2, 20, 6);
+                ctx.fillStyle = '#554433';
+                ctx.fillRect(weaponX + 8, weaponY + 6, 16, 20);
+                ctx.fillStyle = '#443322';
+                ctx.fillRect(weaponX + 14, weaponY + 2, 4, 8);
+                ctx.fillStyle = '#665544';
+                ctx.fillRect(weaponX + 22, weaponY + 8, 8, 16);
+            }
+
+            if (player.isShooting && player.shootCooldown > SHOOT_COOLDOWN - 0.06) {
+                ctx.shadowColor = 'rgba(255,200,50,0.8)';
+                ctx.shadowBlur = 40;
+                ctx.fillStyle = 'rgba(255,220,100,0.7)';
+                ctx.beginPath();
+                ctx.arc(weaponX + 70, weaponY + 2, 16 + Math.random() * 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(255,255,200,0.5)';
+                ctx.beginPath();
+                ctx.arc(weaponX + 70, weaponY + 2, 8 + Math.random() * 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // ── crosshair ──
+            ctx.strokeStyle = 'rgba(255,255,200,0.5)';
+            ctx.lineWidth = 1;
+            const cx = W / 2,
+                cy = H / 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - 12, cy);
+            ctx.lineTo(cx - 5, cy);
+            ctx.moveTo(cx + 5, cy);
+            ctx.lineTo(cx + 12, cy);
+            ctx.moveTo(cx, cy - 12);
+            ctx.lineTo(cx, cy - 5);
+            ctx.moveTo(cx, cy + 5);
+            ctx.lineTo(cx, cy + 12);
+            ctx.stroke();
+
+            // ── HUD ──
+            hudHealth.textContent = Math.floor(player.health);
+            hudWeapon.textContent = WEAPONS[player.currentWeapon].label;
+            const ammo = player.ammo[WEAPONS[player.currentWeapon].ammoType];
+            hudAmmo.textContent = ammo !== undefined ? ammo : '∞';
+            hudScore.textContent = player.score;
+            hudEnemies.textContent = enemies.filter(e => e.state !== 'dead' && e.deathTimer <= 0).length;
+        }
+
+        // ─── weapon config ───
+        const WEAPONS = {
+            knife: { label: 'Knife', damage: 20, range: 80, cooldown: 0.3, ammoType: null, fireSound: 'knife' },
+            pistol: { label: 'Pistol', damage: 15, range: 400, cooldown: 0.2, ammoType: 'pistol', fireSound: 'pistol' },
+            machinegun: { label: 'MG', damage: 10, range: 450, cooldown: 0.1, ammoType: 'machinegun', fireSound: 'mg' },
+            chaingun: { label: 'Chaingun', damage: 8, range: 500, cooldown: 0.05, ammoType: 'chaingun', fireSound: 'mg' },
+        };
+
+        // ─── audio ───
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playBeep(freq, dur, vol = 0.15, type = 'square') {
+            try {
+                initAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + dur);
+            } catch (_) {}
+        }
+
+        function playShootSound(weapon) {
+            const map = { pistol: 800, mg: 600, knife: 1200 };
+            const freq = map[weapon] || 700;
+            const dur = weapon === 'mg' ? 0.06 : 0.10;
+            playBeep(freq, dur, 0.12, 'sawtooth');
+            if (weapon === 'mg' || weapon === 'chaingun') {
+                setTimeout(() => playBeep(freq * 1.3, 0.04, 0.08, 'sawtooth'), 50);
+            }
+        }
+
+        function playHitSound() { playBeep(200, 0.15, 0.10, 'sine'); }
+
+        function playDeathSound() { playBeep(120, 0.5, 0.20, 'sawtooth'); }
+
+        function playPickupSound() { playBeep(600, 0.10, 0.08, 'sine');
+            setTimeout(() => playBeep(800, 0.10, 0.08, 'sine'), 80); }
+
+        // ─── game logic (delta‑time based) ───
+        function update(dt) {
+            if (!player.alive) return;
+
+            // cooldowns
+            if (player.shootCooldown > 0) player.shootCooldown -= dt;
+            if (player.shootCooldown < 0) player.shootCooldown = 0;
+            if (player.isShooting && player.shootCooldown === 0) player.isShooting = false;
+            if (player.hurtTimer > 0) player.hurtTimer -= dt;
+
+            // movement
+            let dx = 0,
+                dy = 0;
+            let rot = 0;
+            if (keys['w'] || keys['arrowup']) { dx += Math.sin(player.angle) * MOVE_SPEED * dt;
+                dy += Math.cos(player.angle) * MOVE_SPEED * dt;
+                player.moving = true; }
+            if (keys['s'] || keys['arrowdown']) { dx -= Math.sin(player.angle) * MOVE_SPEED * 0.6 * dt;
+                dy -= Math.cos(player.angle) * MOVE_SPEED * 0.6 * dt;
+                player.moving = true; }
+            if (keys['a'] || keys['arrowleft']) rot -= ROT_SPEED * dt;
+            if (keys['d'] || keys['arrowright']) rot += ROT_SPEED * dt;
+
+            if (keys['shift']) {
+                dx *= 1.6;
+                dy *= 1.6;
+            }
+
+            if (!keys['w'] && !keys['s'] && !keys['arrowup'] && !keys['arrowdown']) {
+                player.moving = false;
+            }
+
+            if (player.moving) {
+                player.bobPhase += dt * 8;
+            }
+
+            // rotation
+            player.angle += rot;
+            while (player.angle < 0) player.angle += Math.PI * 2;
+            while (player.angle >= Math.PI * 2) player.angle -= Math.PI * 2;
+
+            // movement with collision
+            if (dx !== 0 || dy !== 0) {
+                const newX = player.x + dx;
+                const newY = player.y + dy;
+                if (canMove(newX, player.y)) player.x = newX;
+                if (canMove(player.x, newY)) player.y = newY;
+                player.x = Math.max(TILE, Math.min((MAP_W - 1) * TILE - 2, player.x));
+                player.y = Math.max(TILE, Math.min((MAP_H - 1) * TILE - 2, player.y));
+            }
+
+            // collect pickups
+            for (const s of sprites) {
+                if (s.collected) continue;
+                if (dist(player.x, player.y, s.x, s.y) < 30) {
+                    s.collected = true;
+                    if (s.type === 'health') {
+                        player.health = Math.min(player.maxHealth, player.health + 25);
+                        playPickupSound();
+                        spawnParticles(s.x, s.y, [200, 50, 50], 8);
+                    } else if (s.type === 'ammo') {
+                        // fixed: add ammo to all types (but cap)
+                        player.ammo.pistol = Math.min(99, player.ammo.pistol + 12);
+                        player.ammo.machinegun = Math.min(200, player.ammo.machinegun + 30);
+                        player.ammo.chaingun = Math.min(300, player.ammo.chaingun + 50);
+                        playPickupSound();
+                        spawnParticles(s.x, s.y, [200, 200, 50], 8);
+                    } else if (s.type === 'armor') {
+                        player.armor = Math.min(player.maxArmor, player.armor + 30);
+                        playPickupSound();
+                        spawnParticles(s.x, s.y, [50, 150, 220], 8);
+                    }
+                }
+            }
+
+            // weapon pickups
+            for (const wp of weaponPickups) {
+                if (wp.collected) continue;
+                if (dist(player.x, player.y, wp.x, wp.y) < 30) {
+                    wp.collected = true;
+                    player.weapons[wp.weapon] = true;
+                    if (wp.weapon === 'machinegun') player.ammo.machinegun = Math.min(200, player.ammo.machinegun + 40);
+                    if (wp.weapon === 'chaingun') player.ammo.chaingun = Math.min(300, player.ammo.chaingun + 60);
+                    playPickupSound();
+                    spawnParticles(wp.x, wp.y, [200, 180, 100], 12);
+                }
+            }
+
+            // enemies
+            for (const e of enemies) {
+                if (e.state === 'dead') {
+                    e.deathTimer -= dt;
+                    continue;
+                }
+                const d = dist(player.x, player.y, e.x, e.y);
+                const canSee = d < e.range && hasLineOfSight(player.x, player.y, e.x, e.y);
+
+                // state machine with dt
+                if (e.state === 'patrol') {
+                    e.stateTimer -= dt;
+                    if (canSee || e.alertCooldown > 0) {
+                        e.state = 'chase';
+                        e.stateTimer = 2.0;
+                        e.alertCooldown = 1.0;
+                    } else if (e.stateTimer <= 0) {
+                        const dx2 = e.patrolTarget.x - e.x;
+                        const dy2 = e.patrolTarget.y - e.y;
+                        if (Math.hypot(dx2, dy2) < 20) {
+                            e.patrolTarget.x = e.x + (Math.random() - 0.5) * 400;
+                            e.patrolTarget.y = e.y + (Math.random() - 0.5) * 400;
+                            e.patrolTarget.x = Math.max(TILE, Math.min((MAP_W - 1) * TILE - 2, e.patrolTarget.x));
+                            e.patrolTarget.y = Math.max(TILE, Math.min((MAP_H - 1) * TILE - 2, e.patrolTarget.y));
+                        } else {
+                            const ang = Math.atan2(dx2, dy2);
+                            const spd = e.speed * 0.3 * dt * 60; // scale to old frame-based speed
+                            const nx = e.x + Math.sin(ang) * spd;
+                            const ny = e.y + Math.cos(ang) * spd;
+                            if (canMove(nx, ny)) { e.x = nx;
+                                e.y = ny; }
+                        }
+                        e.stateTimer = 1.0 + Math.random() * 2.0;
+                    }
+                } else if (e.state === 'chase') {
+                    e.stateTimer -= dt;
+                    if (!canSee && e.alertCooldown <= 0) {
+                        e.state = 'patrol';
+                        e.stateTimer = 1.0;
+                    } else {
+                        const ang = Math.atan2(player.x - e.x, player.y - e.y);
+                        const spd = e.speed * 0.7 * dt * 60;
+                        const nx = e.x + Math.sin(ang) * spd;
+                        const ny = e.y + Math.cos(ang) * spd;
+                        if (canMove(nx, ny)) { e.x = nx;
+                            e.y = ny; }
+                        e.angle = ang;
+                        if (d < e.range * 0.6 && canSee) {
+                            e.state = 'attack';
+                            e.stateTimer = 0.5 + Math.random() * 1.0;
+                        }
+                    }
+                    if (e.alertCooldown > 0) e.alertCooldown -= dt;
+                } else if (e.state === 'attack') {
+                    e.stateTimer -= dt;
+                    e.attackCooldown -= dt;
+                    if (!canSee || d > e.range) {
+                        e.state = 'chase';
+                        e.stateTimer = 1.0;
+                    } else {
+                        const ang = Math.atan2(player.x - e.x, player.y - e.y);
+                        e.angle = ang;
+                        if (e.attackCooldown <= 0) {
+                            playShootSound('pistol');
+                            spawnParticles(e.x, e.y, [255, 200, 100], 6, 2);
+                            if (Math.random() < 0.6) {
+                                const dmg = e.damage * (0.7 + Math.random() * 0.6);
+                                damagePlayer(dmg);
+                            }
+                            e.attackCooldown = 0.6 + Math.random() * 0.5;
+                        }
+                        if (e.stateTimer <= 0) {
+                            e.state = 'chase';
+                            e.stateTimer = 0.5;
+                        }
+                    }
+                    if (e.alertCooldown > 0) e.alertCooldown -= dt;
+                }
+
+                // enemy contact damage (collision)
+                if (e.state !== 'dead') {
+                    if (e.contactDamageCooldown > 0) e.contactDamageCooldown -= dt;
+                    if (d < 40 && e.contactDamageCooldown <= 0) {
+                        damagePlayer(e.damage * 0.5);
+                        e.contactDamageCooldown = 1.0;
+                        // push enemy back
+                        const push = 10;
+                        const ang = Math.atan2(e.x - player.x, e.y - player.y);
+                        const nx = e.x + Math.sin(ang) * push;
+                        const ny = e.y + Math.cos(ang) * push;
+                        if (canMove(nx, ny)) { e.x = nx;
+                            e.y = ny; }
+                    }
+                }
+            }
+
+            // particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt * 60;
+                p.y += p.vy * dt * 60;
+                p.vx *= 0.97;
+                p.vy *= 0.97;
+                p.life -= dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            if (particles.length > 500) particles.splice(0, particles.length - 500);
+
+            // auto-switch weapon
+            if (!player.weapons[player.currentWeapon]) {
+                const order = ['knife', 'pistol', 'machinegun', 'chaingun'];
+                for (const w of order) {
+                    if (player.weapons[w]) { player.currentWeapon = w; break; }
+                }
+            }
+
+            // win condition
+            const aliveEnemies = enemies.filter(e => e.state !== 'dead' && e.deathTimer <= 0);
+            if (aliveEnemies.length === 0 && player.alive) {
+                showMessage('🏆 VICTORY!', 'All enemies eliminated! Press R to restart');
+            }
+        }
+
+        // ─── line of sight ───
+        function hasLineOfSight(x1, y1, x2, y2) {
+            const steps = 30;
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const cx = x1 + (x2 - x1) * t;
+                const cy = y1 + (y2 - y1) * t;
+                if (isWall(cx, cy)) return false;
+            }
+            return true;
+        }
+
+        // ─── damage player ───
+        function damagePlayer(amount) {
+            if (!player.alive) return;
+            let dmg = amount;
+            if (player.armor > 0) {
+                const absorbed = Math.min(player.armor, dmg * 0.6);
+                player.armor -= absorbed;
+                dmg -= absorbed;
+            }
+            player.health -= dmg;
+            if (player.health <= 0) {
+                player.health = 0;
+                player.alive = false;
+                playDeathSound();
+                showMessage('💀 YOU DIED', 'Press R to restart');
+            } else {
+                player.hurtTimer = 0.2;
+                playHitSound();
+                spawnParticles(player.x, player.y, [255, 50, 50], 10);
+            }
+        }
+
+        // ─── shoot ───
+        function shoot() {
+            if (!player.alive) return;
+            if (player.shootCooldown > 0) return;
+
+            const weapon = WEAPONS[player.currentWeapon];
+            if (weapon.ammoType) {
+                if (player.ammo[weapon.ammoType] <= 0) {
+                    playBeep(200, 0.05, 0.05, 'square');
+                    return;
+                }
+                player.ammo[weapon.ammoType]--;
+            }
+
+            player.shootCooldown = weapon.cooldown;
+            player.isShooting = true;
+            playShootSound(player.currentWeapon);
+            spawnParticles(player.x + Math.sin(player.angle) * 60, player.y + Math.cos(player.angle) * 60, [255, 200, 80], 8,
+            5);
+
+            if (player.currentWeapon !== 'knife') {
+                const range = weapon.range;
+                let hitEnemy = null;
+                let hitDist = Infinity;
+                for (const e of enemies) {
+                    if (e.state === 'dead' || e.deathTimer > 0) continue;
+                    const d = dist(player.x, player.y, e.x, e.y);
+                    if (d > range) continue;
+                    const ea = Math.atan2(e.x - player.x, e.y - player.y);
+                    let diff = ea - player.angle;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    if (Math.abs(diff) < 0.15 && hasLineOfSight(player.x, player.y, e.x, e.y)) {
+                        if (d < hitDist) { hitDist = d;
+                            hitEnemy = e; }
+                    }
+                }
+                if (hitEnemy) {
+                    const dmg = weapon.damage * (0.8 + Math.random() * 0.4);
+                    hitEnemy.health -= dmg;
+                    spawnParticles(hitEnemy.x, hitEnemy.y, [255, 100, 50], 10);
+                    playHitSound();
+                    if (hitEnemy.health <= 0) {
+                        hitEnemy.health = 0;
+                        hitEnemy.state = 'dead';
+                        hitEnemy.deathTimer = 1.0;
+                        player.score += hitEnemy.score;
+                        player.kills++;
+                        spawnParticles(hitEnemy.x, hitEnemy.y, [255, 50, 50], 20);
+                        playDeathSound();
+                        if (Math.random() < 0.25) {
+                            sprites.push({ x: hitEnemy.x, y: hitEnemy.y, type: 'health', collected: false, size: 20 });
+                        }
+                    } else {
+                        hitEnemy.state = 'pain';
+                        hitEnemy.painTimer = 0.3;
+                        hitEnemy.alertCooldown = 1.0;
+                        // use frame timer, not setTimeout
+                    }
+                }
+            } else {
+                // knife
+                for (const e of enemies) {
+                    if (e.state === 'dead' || e.deathTimer > 0) continue;
+                    const d = dist(player.x, player.y, e.x, e.y);
+                    if (d < 80 && hasLineOfSight(player.x, player.y, e.x, e.y)) {
+                        const dmg = weapon.damage * (0.7 + Math.random() * 0.6);
+                        e.health -= dmg;
+                        spawnParticles(e.x, e.y, [255, 100, 50], 6);
+                        if (e.health <= 0) {
+                            e.health = 0;
+                            e.state = 'dead';
+                            e.deathTimer = 1.0;
+                            player.score += e.score;
+                            player.kills++;
+                            spawnParticles(e.x, e.y, [255, 50, 50], 15);
+                            playDeathSound();
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        // ─── pain timer update (replaces setTimeout) ───
+        // We'll handle it inside update: if enemy.state === 'pain', decrement painTimer, when <=0 switch to chase.
+
+        // In update, after enemy state machine, add:
+        // if (e.state === 'pain') { e.painTimer -= dt; if (e.painTimer <= 0) e.state = 'chase'; }
+
+        // ─── message ───
+        let msgTimeout = null;
+
+        function showMessage(main, sub) {
+            msgMain.textContent = main;
+            msgSub.textContent = sub || '';
+            statusMsg.style.display = 'block';
+            if (msgTimeout) clearTimeout(msgTimeout);
+            msgTimeout = setTimeout(() => {
+                if (!player.alive) return;
+                statusMsg.style.display = 'none';
+            }, 5000);
+        }
+
+        // ─── restart ───
+        function restartGame() {
+            map = mapData.map(row => [...row]);
+            player.x = 160;
+            player.y = 160;
+            player.angle = 0;
+            player.health = 100;
+            player.armor = 0;
+            player.score = 0;
+            player.alive = true;
+            player.kills = 0;
+            player.lives = 3;
+            player.shootCooldown = 0;
+            player.isShooting = false;
+            player.weapons = { knife: true, pistol: true, machinegun: false, chaingun: false };
+            player.ammo = { pistol: 48, machinegun: 0, chaingun: 0 };
+            player.currentWeapon = 'pistol';
+            player.hurtTimer = 0;
+            initEnemies();
+            initSprites();
+            weaponPickups.forEach(wp => wp.collected = false);
+            particles = [];
+            statusMsg.style.display = 'none';
+            if (msgTimeout) clearTimeout(msgTimeout);
+        }
+
+        // ─── input ───
+        const keys = {};
+        document.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            if (e.key === 'r' || e.key === 'R') restartGame();
+            if (e.key === '1') { if (player.weapons.knife) player.currentWeapon = 'knife'; }
+            if (e.key === '2') { if (player.weapons.pistol) player.currentWeapon = 'pistol'; }
+            if (e.key === '3') { if (player.weapons.machinegun) player.currentWeapon = 'machinegun'; }
+            if (e.key === '4') { if (player.weapons.chaingun) player.currentWeapon = 'chaingun'; }
+            if (e.key === ' ' || e.key === 'Space') {
+                e.preventDefault();
+                initAudio();
+                shoot();
+            }
+        });
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        // ─── mouse: lock and shoot ───
+        canvas.addEventListener('click', (e) => {
+            initAudio();
+            if (document.pointerLockElement !== canvas) {
+                canvas.requestPointerLock();
+            } else {
+                shoot();
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (document.pointerLockElement === canvas) {
+                const sensitivity = 0.002;
+                player.angle += e.movementX * sensitivity;
+                while (player.angle < 0) player.angle += Math.PI * 2;
+                while (player.angle >= Math.PI * 2) player.angle -= Math.PI * 2;
+            }
+        });
+
+        // ─── main loop (with delta‑time) ───
+        let prevTime = performance.now();
+
+        function gameLoop(time) {
+            const dt = Math.min((time - prevTime) / 1000, 0.05);
+            prevTime = time;
+
+            // update pain states
+            for (const e of enemies) {
+                if (e.state === 'pain') {
+                    e.painTimer -= dt;
+                    if (e.painTimer <= 0) e.state = 'chase';
+                }
+            }
+
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ─── init ───
+        initEnemies();
+        initSprites();
+        // ensure player not in wall
+        if (isWall(player.x, player.y)) {
+            for (let attempt = 0; attempt < 100; attempt++) {
+                const tx = 100 + Math.random() * 800;
+                const ty = 100 + Math.random() * 800;
+                if (!isWall(tx, ty)) { player.x = tx;
+                    player.y = ty; break; }
+            }
+        }
+        enemies = enemies.filter(e => !isWall(e.x, e.y));
+
+        requestAnimationFrame(gameLoop);
+
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+        console.log('Wolfenstein 3D Enhanced loaded. Click to lock mouse, click to shoot.');
+    </script>
+</body>
+</html>

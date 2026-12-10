@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WarCraft 2 Clone</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: #0d0d1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+        }
+        #app {
+            background: #1a1a2e;
+            border-radius: 16px;
+            padding: 16px 20px 16px 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+            border: 1px solid #2a2a4a;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #topbar {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #b0c4de;
+            font-size: 14px;
+            padding: 6px 12px;
+            background: #0f1a2b;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #1f2a44;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        #topbar .res {
+            display: flex;
+            gap: 18px;
+            font-weight: 600;
+        }
+        #topbar .res span { color: #f5b042; }
+        #topbar .res .gold::before { content: "🪙 "; }
+        #topbar .res .wood::before { content: "🪵 "; }
+        #topbar .res .food::before { content: "🍖 "; }
+        #topbar .info { font-size: 12px; color: #7a8aaa; }
+        #topbar .info .sel { color: #7ec8e3; }
+        #canvas-wrap {
+            background: #0d1b2a;
+            border-radius: 10px;
+            padding: 4px;
+            border: 2px solid #1b3a5c;
+            display: inline-block;
+        }
+        canvas {
+            display: block;
+            background: #1a2a3a;
+            border-radius: 6px;
+            cursor: crosshair;
+            image-rendering: pixelated;
+            width: 900px;
+            height: 560px;
+        }
+        #toolbar {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            background: #0f1a2b;
+            padding: 8px 16px;
+            border-radius: 30px;
+            border: 1px solid #1a3050;
+        }
+        #toolbar button {
+            background: #1a2a40;
+            border: none;
+            color: #b0c4de;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            border: 1px solid transparent;
+        }
+        #toolbar button:hover { background: #2a4060; color: #fff; }
+        #toolbar button.active { background: #4a7a9a; border-color: #7ec8e3; }
+        #toolbar button.build { background: #2a4a3a; }
+        #toolbar button.build:hover { background: #3a6a4a; }
+        #status {
+            color: #8899bb;
+            font-size: 12px;
+            padding: 4px 12px;
+            background: #0a121f;
+            border-radius: 20px;
+            border: 1px solid #1a2a40;
+            margin-top: 8px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            min-height: 28px;
+            align-items: center;
+            width: 100%;
+        }
+        #status span { color: #b8ccee; }
+        #status .highlight { color: #f5b042; }
+        @media (max-width: 950px) {
+            canvas { width: 100%; height: auto; aspect-ratio: 900/560; }
+            #toolbar button { padding: 4px 10px; font-size: 10px; }
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div id="topbar">
+        <div class="res">
+            <span class="gold" id="goldDisplay">0</span>
+            <span class="wood" id="woodDisplay">0</span>
+            <span class="food" id="foodDisplay">0/0</span>
+        </div>
+        <div class="info">
+            <span class="sel" id="selInfo">No selection</span>
+        </div>
+        <div style="font-size:12px; color:#7a8aaa;">
+            <span id="popDisplay">👤 0</span>
+        </div>
+    </div>
+
+    <div id="canvas-wrap">
+        <canvas id="gameCanvas" width="900" height="560"></canvas>
+    </div>
+
+    <div id="toolbar">
+        <button class="active" id="cmdSelect">🔍 Select</button>
+        <button id="cmdMove">🚶 Move</button>
+        <button id="cmdAttack">⚔️ Attack</button>
+        <button class="build" id="btnFarm">🏡 Farm (80G)</button>
+        <button class="build" id="btnBarracks">🏰 Barracks (120G)</button>
+        <button id="btnPeasant">👷 Peasant (50G)</button>
+        <button id="btnFootman">⚔️ Footman (60G)</button>
+        <button id="btnArcher">🏹 Archer (80G)</button>
+        <button id="btnReset">🔄 Reset</button>
+    </div>
+
+    <div id="status">
+        <span>🖱️ <span id="toolName">Select</span></span>
+        <span>📍 (<span id="tileX">0</span>,<span id="tileY">0</span>)</span>
+        <span class="highlight">⏳ <span id="simStatus">Running</span></span>
+    </div>
+</div>
+
+<script>
+// ================================================================
+//  WARCRAFT 2 CLONE – Full Isometric RTS
+//  Implements: isometric rendering, unit control, resource gathering,
+//  building, combat, AI opponent, minimap, pathfinding (A*)
+// ================================================================
+
+// ---- CONSTANTS ----
+const COLS = 48;
+const ROWS = 32;
+const TILE_W = 32;      // half-width
+const TILE_H = 16;      // half-height
+const ORIGIN_X = 450;
+const ORIGIN_Y = 30;
+
+// Tile types
+const T = {
+    GRASS: 0,
+    WATER: 1,
+    TREE: 2,
+    GOLD: 3,
+};
+
+// Teams
+const TEAM = { HUMAN: 0, ORC: 1 };
+
+// ---- STATE ----
+let map = [];
+let units = [];
+let buildings = [];
+let projectiles = [];
+let selectedUnits = [];
+let gold = 500;
+let wood = 300;
+let foodUsed = 0;
+let foodCap = 12;
+let gameTime = 0;
+let currentCmd = 'select'; // select, move, attack
+let mouseDown = false;
+let dragStart = null;
+let dragEnd = null;
+let mouseTile = { x: 0, y: 0 };
+let selectionBox = null;
+
+// ---- DOM ----
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const goldSpan = document.getElementById('goldDisplay');
+const woodSpan = document.getElementById('woodDisplay');
+const foodSpan = document.getElementById('foodDisplay');
+const selInfo = document.getElementById('selInfo');
+const popSpan = document.getElementById('popDisplay');
+const tileXSpan = document.getElementById('tileX');
+const tileYSpan = document.getElementById('tileY');
+
+// ---- HELPERS: Isometric ----
+function tileToScreen(tx, ty) {
+    const sx = ORIGIN_X + (tx - ty) * TILE_W;
+    const sy = ORIGIN_Y + (tx + ty) * TILE_H;
+    return { x: sx, y: sy };
+}
+function screenToTile(sx, sy) {
+    const dx = sx - ORIGIN_X;
+    const dy = sy - ORIGIN_Y;
+    const tx = Math.round((dx / TILE_W + dy / TILE_H) / 2);
+    const ty = Math.round((dy / TILE_H - dx / TILE_W) / 2);
+    return { x: tx, y: ty };
+}
+
+// ---- MAP GENERATION ----
+function generateMap() {
+    map = [];
+    for (let y = 0; y < ROWS; y++) {
+        map[y] = [];
+        for (let x = 0; x < COLS; x++) {
+            // Water edges
+            if (x < 2 || x >= COLS-2 || y < 2 || y >= ROWS-2) {
+                map[y][x] = T.WATER;
+            } else {
+                map[y][x] = T.GRASS;
+            }
+        }
+    }
+    // River
+    for (let x = 10; x < 38; x++) {
+        if (x > 12 && x < 36) {
+            for (let dy = -1; dy <= 1; dy++) {
+                const y = 16 + dy;
+                if (y > 0 && y < ROWS) map[y][x] = T.WATER;
+            }
+        }
+    }
+    // Tree clusters
+    for (let i = 0; i < 40; i++) {
+        const x = 4 + Math.floor(Math.random() * (COLS-8));
+        const y = 4 + Math.floor(Math.random() * (ROWS-8));
+        if (map[y][x] === T.GRASS) {
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    if (Math.random() < 0.4 && x+dx > 0 && x+dx < COLS-1 && y+dy > 0 && y+dy < ROWS-1) {
+                        if (map[y+dy][x+dx] === T.GRASS) map[y+dy][x+dx] = T.TREE;
+                    }
+                }
+            }
+        }
+    }
+    // Gold mines
+    const mines = [
+        [12, 12], [35, 12], [12, 24], [35, 24]
+    ];
+    mines.forEach(([x,y]) => {
+        if (x > 0 && x < COLS-1 && y > 0 && y < ROWS-1 && map[y][x] === T.GRASS) {
+            map[y][x] = T.GOLD;
+        }
+    });
+}
+
+// ---- UNIT CLASS ----
+class Unit {
+    constructor(x, y, type, team) {
+        this.x = x;
+        this.y = y;
+        this.type = type; // 'peasant','footman','archer'
+        this.team = team; // 0=human, 1=orc
+        this.hp = type === 'peasant' ? 40 : type === 'footman' ? 60 : 50;
+        this.maxHp = this.hp;
+        this.attack = type === 'peasant' ? 5 : type === 'footman' ? 12 : 8;
+        this.range = type === 'archer' ? 4 : 1;
+        this.speed = type === 'peasant' ? 1.2 : 1.0;
+        this.state = 'idle'; // idle, move, attack, gather, build
+        this.targetX = x;
+        this.targetY = y;
+        this.attackTarget = null;
+        this.path = [];
+        this.pathIndex = 0;
+        this.attackCooldown = 0;
+        this.gatherResource = null; // 'gold' or 'wood'
+        this.gatherTarget = null;
+        this.carryAmount = 0;
+        this.buildingTarget = null; // building being constructed
+        this.facing = 0; // direction in degrees
+        this.animFrame = 0;
+        this.animTimer = 0;
+        // A* parameters
+        this.moveTimer = 0;
+    }
+
+    get isAlive() { return this.hp > 0; }
+    get isWorker() { return this.type === 'peasant'; }
+    get attackRange() { return this.range; }
+    get foodCost() { return this.type === 'peasant' ? 1 : this.type === 'footman' ? 2 : 2; }
+
+    // ---- Pathfinding (A*) ----
+    findPath(targetX, targetY) {
+        // Simple A* on grid ignoring buildings (but consider walkable terrain)
+        const start = { x: this.x, y: this.y };
+        const goal = { x: targetX, y: targetY };
+        if (start.x === goal.x && start.y === goal.y) return [];
+
+        const open = [];
+        const closed = new Set();
+        const cameFrom = new Map();
+        const gScore = new Map();
+        const fScore = new Map();
+
+        const key = (x,y) => `${x},${y}`;
+        const dist = (a,b) => Math.abs(a.x-b.x) + Math.abs(a.y-b.y);
+
+        open.push({ x: start.x, y: start.y });
+        gScore.set(key(start.x,start.y), 0);
+        fScore.set(key(start.x,start.y), dist(start, goal));
+
+        const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+        let iterations = 0;
+        const maxIter = 500;
+
+        while (open.length > 0 && iterations < maxIter) {
+            iterations++;
+            // Find lowest fScore
+            let bestIdx = 0;
+            let bestF = Infinity;
+            for (let i=0; i<open.length; i++) {
+                const k = key(open[i].x, open[i].y);
+                const f = fScore.get(k) || Infinity;
+                if (f < bestF) { bestF = f; bestIdx = i; }
+            }
+            const current = open.splice(bestIdx, 1)[0];
+            const curKey = key(current.x, current.y);
+            if (current.x === goal.x && current.y === goal.y) {
+                // Reconstruct path
+                const path = [];
+                let c = { x: current.x, y: current.y };
+                while (c.x !== start.x || c.y !== start.y) {
+                    path.push({ x: c.x, y: c.y });
+                    const parent = cameFrom.get(key(c.x,c.y));
+                    if (!parent) break;
+                    c = parent;
+                }
+                path.reverse();
+                return path;
+            }
+            closed.add(curKey);
+            for (const [dx,dy] of dirs) {
+                const nx = current.x + dx;
+                const ny = current.y + dy;
+                if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
+                const nKey = key(nx,ny);
+                if (closed.has(nKey)) continue;
+                // Check walkable: not water, not building (except allow gold/tree for workers)
+                const tile = map[ny]?.[nx];
+                if (tile === T.WATER) continue;
+                // Check if building occupies (block)
+                let blocked = false;
+                for (const b of buildings) {
+                    if (b.team === this.team && b.isComplete && b.x === nx && b.y === ny) { blocked = true; break; }
+                }
+                if (blocked) continue;
+                // Allow gold/tree for workers only
+                if (tile === T.GOLD || tile === T.TREE) {
+                    if (!this.isWorker) continue;
+                }
+                const tentativeG = (gScore.get(curKey) || 0) + 1;
+                if (tentativeG < (gScore.get(nKey) || Infinity)) {
+                    cameFrom.set(nKey, { x: current.x, y: current.y });
+                    gScore.set(nKey, tentativeG);
+                    fScore.set(nKey, tentativeG + dist({x:nx,y:ny}, goal));
+                    if (!open.some(p => p.x === nx && p.y === ny)) {
+                        open.push({ x: nx, y: ny });
+                    }
+                }
+            }
+        }
+        // If no path, return empty (just move straight)
+        return [];
+    }
+
+    // ---- Command ----
+    commandMove(tx, ty) {
+        this.state = 'move';
+        this.targetX = tx;
+        this.targetY = ty;
+        this.attackTarget = null;
+        this.gatherResource = null;
+        this.gatherTarget = null;
+        this.path = this.findPath(tx, ty);
+        this.pathIndex = 0;
+    }
+
+    commandAttack(target) {
+        if (!target || !target.isAlive) return;
+        this.state = 'attack';
+        this.attackTarget = target;
+        this.targetX = target.x;
+        this.targetY = target.y;
+        this.path = [];
+        this.pathIndex = 0;
+    }
+
+    commandGather(resType, target) {
+        if (!this.isWorker) return;
+        this.state = 'gather';
+        this.gatherResource = resType;
+        this.gatherTarget = target;
+        this.targetX = target.x;
+        this.targetY = target.y;
+        this.path = this.findPath(target.x, target.y);
+        this.pathIndex = 0;
+    }
+
+    commandBuild(building) {
+        if (!this.isWorker) return;
+        this.state = 'build';
+        this.buildingTarget = building;
+        this.targetX = building.x;
+        this.targetY = building.y;
+        this.path = this.findPath(building.x, building.y);
+        this.pathIndex = 0;
+    }
+
+    // ---- Update ----
+    update(dt) {
+        if (!this.isAlive) return;
+        this.animTimer += dt;
+        if (this.animTimer > 0.2) { this.animTimer = 0; this.animFrame = (this.animFrame+1)%4; }
+
+        if (this.attackCooldown > 0) this.attackCooldown -= dt;
+
+        // State machine
+        switch (this.state) {
+            case 'idle':
+                // Check if idle and worker, maybe auto-gather? we'll let AI handle
+                break;
+            case 'move':
+            case 'gather':
+            case 'build':
+                this.updateMovement(dt);
+                break;
+            case 'attack':
+                this.updateAttack(dt);
+                break;
+        }
+    }
+
+    updateMovement(dt) {
+        // If no path or path done, move straight to target
+        let targetX = this.targetX;
+        let targetY = this.targetY;
+        if (this.path && this.pathIndex < this.path.length) {
+            const p = this.path[this.pathIndex];
+            targetX = p.x;
+            targetY = p.y;
+        }
+
+        // Move towards target
+        const dx = targetX - this.x;
+        const dy = targetY - this.y;
+        const dist = Math.abs(dx) + Math.abs(dy);
+        if (dist < 0.1) {
+            // Reached
+            if (this.state === 'move') {
+                this.state = 'idle';
+            } else if (this.state === 'gather') {
+                // At resource, gather
+                this.gatherAction();
+            } else if (this.state === 'build') {
+                // Build action
+                this.buildAction();
+            }
+            return;
+        }
+
+        // Move step
+        const step = this.speed * dt * 2.5;
+        let moveX = 0, moveY = 0;
+        if (Math.abs(dx) > Math.abs(dy)) {
+            moveX = Math.sign(dx) * Math.min(step, Math.abs(dx));
+        } else {
+            moveY = Math.sign(dy) * Math.min(step, Math.abs(dy));
+        }
+        // Snap to grid? we use continuous
+        this.x += moveX;
+        this.y += moveY;
+
+        // Update facing
+        if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
+            this.facing = Math.atan2(dy, dx) * 180 / Math.PI;
+        }
+
+        // Check if we passed the next path point
+        if (this.path && this.pathIndex < this.path.length) {
+            const next = this.path[this.pathIndex];
+            const d = Math.abs(this.x - next.x) + Math.abs(this.y - next.y);
+            if (d < 0.3) {
+                this.pathIndex++;
+            }
+        }
+    }
+
+    gatherAction() {
+        // Collect resource and return to town hall
+        if (this.gatherResource === 'gold') {
+            // Check if gold mine has gold
+            const tile = map[this.gatherTarget.y]?.[this.gatherTarget.x];
+            if (tile === T.GOLD) {
+                this.carryAmount = 10;
+                // Return to nearest town hall
+                const th = buildings.find(b => b.type === 'townhall' && b.team === this.team && b.isComplete);
+                if (th) {
+                    this.commandMove(th.x, th.y);
+                    this.state = 'move'; // override
+                    this.gatherResource = 'gold'; // remember
+                } else {
+                    this.state = 'idle';
+                }
+            } else {
+                this.state = 'idle';
+            }
+        } else if (this.gatherResource === 'wood') {
+            const tile = map[this.gatherTarget.y]?.[this.gatherTarget.x];
+            if (tile === T.TREE) {
+                this.carryAmount = 10;
+                const th = buildings.find(b => b.type === 'townhall' && b.team === this.team && b.isComplete);
+                if (th) {
+                    this.commandMove(th.x, th.y);
+                    this.state = 'move';
+                    this.gatherResource = 'wood';
+                } else {
+                    this.state = 'idle';
+                }
+            } else {
+                this.state = 'idle';
+            }
+        } else {
+            // At town hall, deposit
+            if (this.carryAmount > 0) {
+                if (this.gatherResource === 'gold') {
+                    gold += this.carryAmount;
+                } else if (this.gatherResource === 'wood') {
+                    wood += this.carryAmount;
+                }
+                this.carryAmount = 0;
+                // Try to go gather again
+                const res = this.findNearestResource();
+                if (res) {
+                    this.commandGather(res.type, res.target);
+                } else {
+                    this.state = 'idle';
+                }
+            } else {
+                this.state = 'idle';
+            }
+        }
+    }
+
+    findNearestResource() {
+        // Find nearest gold or tree
+        let best = null;
+        let bestDist = Infinity;
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const tile = map[y][x];
+                if (tile === T.GOLD || tile === T.TREE) {
+                    const d = Math.abs(this.x - x) + Math.abs(this.y - y);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = { type: tile === T.GOLD ? 'gold' : 'wood', target: { x, y } };
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    buildAction() {
+        const b = this.buildingTarget;
+        if (!b) return;
+        if (!b.isComplete) {
+            b.hp += 5;
+            if (b.hp >= b.maxHp) {
+                b.hp = b.maxHp;
+                b.isComplete = true;
+                this.state = 'idle';
+                this.buildingTarget = null;
+            }
+        } else {
+            this.state = 'idle';
+        }
+    }
+
+    updateAttack(dt) {
+        if (!this.attackTarget || !this.attackTarget.isAlive) {
+            this.state = 'idle';
+            this.attackTarget = null;
+            return;
+        }
+        const dx = this.attackTarget.x - this.x;
+        const dy = this.attackTarget.y - this.y;
+        const dist = Math.abs(dx) + Math.abs(dy);
+        if (dist <= this.range) {
+            // In range, attack
+            if (this.attackCooldown <= 0) {
+                this.performAttack(this.attackTarget);
+                this.attackCooldown = 1.0;
+            }
+        } else {
+            // Move towards target
+            this.commandMove(this.attackTarget.x, this.attackTarget.y);
+            this.state = 'move'; // will switch back to attack when in range
+            // but we need to keep attackTarget
+            const that = this;
+            setTimeout(() => {
+                if (that.state === 'move') {
+                    that.state = 'attack';
+                    that.attackTarget = that.attackTarget; // keep
+                }
+            }, 100);
+        }
+    }
+
+    performAttack(target) {
+        // Simple damage
+        const dmg = this.attack + Math.floor(Math.random() * 4) - 2;
+        target.takeDamage(dmg);
+    }
+
+    takeDamage(dmg) {
+        this.hp -= dmg;
+        if (this.hp <= 0) {
+            this.hp = 0;
+            this.state = 'idle';
+            // Remove from game later
+        }
+    }
+
+    // ---- Render ----
+    render(ctx, selected) {
+        if (!this.isAlive) return;
+        const pos = tileToScreen(this.x, this.y);
+        const px = pos.x;
+        const py = pos.y - 12; // lift up
+
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(px, py+4, 10, 4, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        // Body (simple shape)
+        const color = this.team === TEAM.HUMAN ? '#4a8af4' : '#e04a4a';
+        ctx.fillStyle = color;
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 1;
+        // Draw unit as small circle or rectangle
+        ctx.beginPath();
+        ctx.arc(px, py, 10, 0, Math.PI*2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Type icon
+        ctx.fillStyle = '#fff';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const icons = { peasant: '👷', footman: '⚔️', archer: '🏹' };
+        ctx.fillText(icons[this.type] || '?', px, py-1);
+
+        // Health bar
+        const barW = 20;
+        const barH = 3;
+        const barX = px - barW/2;
+        const barY = py - 16;
+        ctx.fillStyle = '#333';
+        ctx.fillRect(barX, barY, barW, barH);
+        const ratio = this.hp / this.maxHp;
+        ctx.fillStyle = ratio > 0.6 ? '#4caf50' : ratio > 0.3 ? '#ff9800' : '#f44336';
+        ctx.fillRect(barX, barY, barW * ratio, barH);
+
+        // Selection ring
+        if (selected) {
+            ctx.strokeStyle = '#ffeb3b';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([3,3]);
+            ctx.beginPath();
+            ctx.arc(px, py, 14, 0, Math.PI*2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+    }
+}
+
+// ---- BUILDING CLASS ----
+class Building {
+    constructor(x, y, type, team) {
+        this.x = x;
+        this.y = y;
+        this.type = type; // 'townhall','farm','barracks'
+        this.team = team;
+        this.hp = 0;
+        this.maxHp = type === 'townhall' ? 200 : type === 'barracks' ? 150 : 100;
+        this.isComplete = false;
+        this.constructionProgress = 0;
+        this.foodProvided = type === 'farm' ? 6 : 0;
+        this.productionQueue = [];
+        this.productionTimer = 0;
+        this.rallyX = x;
+        this.rallyY = y + 1;
+    }
+
+    get isAlive() { return this.hp > 0; }
+    get isTownHall() { return this.type === 'townhall'; }
+    get isBarracks() { return this.type === 'barracks'; }
+
+    update(dt) {
+        if (!this.isComplete) return;
+        if (this.type === 'barracks' && this.productionQueue.length > 0) {
+            this.productionTimer += dt;
+            const prodTime = this.productionQueue[0] === 'footman' ? 2.5 : 2.0;
+            if (this.productionTimer >= prodTime) {
+                this.productionTimer = 0;
+                const unitType = this.productionQueue.shift();
+                // Spawn unit at rally point
+                const u = new Unit(this.rallyX, this.rallyY, unitType, this.team);
+                units.push(u);
+                foodUsed += u.foodCost;
+                // Deduct resources
+                if (unitType === 'footman') { gold -= 60; }
+                else if (unitType === 'archer') { gold -= 80; wood -= 20; }
+                else if (unitType === 'peasant') { gold -= 50; }
+            }
+        }
+    }
+
+    render(ctx) {
+        if (!this.isAlive) return;
+        const pos = tileToScreen(this.x, this.y);
+        const px = pos.x;
+        const py = pos.y - 8;
+
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(px, py+8, 18, 6, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        // Building shape
+        const color = this.team === TEAM.HUMAN ? '#3a6aaa' : '#aa3a3a';
+        ctx.fillStyle = color;
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 1.5;
+
+        const w = 30, h = 20;
+        // Isometric rectangle
+        ctx.beginPath();
+        ctx.moveTo(px - w/2, py);
+        ctx.lineTo(px, py - h/2);
+        ctx.lineTo(px + w/2, py);
+        ctx.lineTo(px, py + h/2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Roof detail
+        ctx.fillStyle = this.team === TEAM.HUMAN ? '#5a8aca' : '#ca5a5a';
+        ctx.beginPath();
+        ctx.moveTo(px - w/3, py - 2);
+        ctx.lineTo(px, py - h/2 - 4);
+        ctx.lineTo(px + w/3, py - 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Icon
+        ctx.fillStyle = '#fff';
+        ctx.font = '14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const icons = { townhall: '🏰', farm: '🏡', barracks: '🏛️' };
+        ctx.fillText(icons[this.type] || '🏠', px, py-2);
+
+        // Health bar (if damaged)
+        if (this.hp < this.maxHp) {
+            const barW = 24;
+            const barH = 3;
+            const barX = px - barW/2;
+            const barY = py + 12;
+            ctx.fillStyle = '#333';
+            ctx.fillRect(barX, barY, barW, barH);
+            const ratio = this.hp / this.maxHp;
+            ctx.fillStyle = ratio > 0.6 ? '#4caf50' : '#ff9800';
+            ctx.fillRect(barX, barY, barW * ratio, barH);
+        }
+
+        // Construction progress
+        if (!this.isComplete) {
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.fillRect(px-15, py-20, 30, 4);
+            const prog = this.hp / this.maxHp;
+            ctx.fillStyle = '#ffeb3b';
+            ctx.fillRect(px-15, py-20, 30*prog, 4);
+        }
+    }
+}
+
+// ---- INITIALIZATION ----
+function initGame() {
+    generateMap();
+    units = [];
+    buildings = [];
+    selectedUnits = [];
+    gold = 500;
+    wood = 300;
+    foodUsed = 0;
+    foodCap = 12;
+    gameTime = 0;
+
+    // Human town hall
+    const th = new Building(12, 12, 'townhall', TEAM.HUMAN);
+    th.hp = th.maxHp;
+    th.isComplete = true;
+    buildings.push(th);
+    // Human farms
+    const farm1 = new Building(10, 14, 'farm', TEAM.HUMAN);
+    farm1.hp = farm1.maxHp;
+    farm1.isComplete = true;
+    buildings.push(farm1);
+    const farm2 = new Building(14, 14, 'farm', TEAM.HUMAN);
+    farm2.hp = farm2.maxHp;
+    farm2.isComplete = true;
+    buildings.push(farm2);
+    foodCap += 12;
+
+    // Orc town hall
+    const thO = new Building(36, 20, 'townhall', TEAM.ORC);
+    thO.hp = thO.maxHp;
+    thO.isComplete = true;
+    buildings.push(thO);
+    // Orc farms
+    const farmO1 = new Building(34, 18, 'farm', TEAM.ORC);
+    farmO1.hp = farmO1.maxHp;
+    farmO1.isComplete = true;
+    buildings.push(farmO1);
+    const farmO2 = new Building(38, 18, 'farm', TEAM.ORC);
+    farmO2.hp = farmO2.maxHp;
+    farmO2.isComplete = true;
+    buildings.push(farmO2);
+    foodCap += 12;
+
+    // Starting units
+    const p1 = new Unit(12, 13, 'peasant', TEAM.HUMAN);
+    units.push(p1);
+    const p2 = new Unit(13, 12, 'peasant', TEAM.HUMAN);
+    units.push(p2);
+    const f1 = new Unit(11, 12, 'footman', TEAM.HUMAN);
+    units.push(f1);
+    foodUsed += p1.foodCost + p2.foodCost + f1.foodCost;
+
+    // Orc units
+    const o1 = new Unit(36, 19, 'peasant', TEAM.ORC);
+    units.push(o1);
+    const o2 = new Unit(35, 20, 'peasant', TEAM.ORC);
+    units.push(o2);
+    const o3 = new Unit(37, 20, 'footman', TEAM.ORC);
+    units.push(o3);
+    foodUsed += o1.foodCost + o2.foodCost + o3.foodCost;
+
+    updateUI();
+}
+
+// ---- AI SYSTEM ----
+function updateAI(dt) {
+    const orcUnits = units.filter(u => u.team === TEAM.ORC && u.isAlive);
+    const orcBuildings = buildings.filter(b => b.team === TEAM.ORC && b.isAlive);
+    const humanUnits = units.filter(u => u.team === TEAM.HUMAN && u.isAlive);
+
+    // Count resources
+    const orcGold = gold; // shared for simplicity; we track global
+    const orcWood = wood;
+
+    // 1. Build peasants if possible
+    const peasants = orcUnits.filter(u => u.type === 'peasant');
+    if (peasants.length < 4 && gold >= 50 && foodUsed < foodCap) {
+        // Find town hall
+        const th = orcBuildings.find(b => b.type === 'townhall');
+        if (th && th.isComplete) {
+            // Queue production
+            if (!th.productionQueue) th.productionQueue = [];
+            if (th.productionQueue.length < 2) {
+                th.productionQueue.push('peasant');
+                gold -= 50;
+            }
+        }
+    }
+
+    // 2. Build barracks if none
+    const barracks = orcBuildings.find(b => b.type === 'barracks');
+    if (!barracks && gold >= 120 && wood >= 50) {
+        // Place near town hall
+        const th = orcBuildings.find(b => b.type === 'townhall');
+        if (th) {
+            const x = th.x + 2;
+            const y = th.y + 2;
+            // Check if tile free
+            let free = true;
+            for (const b of buildings) {
+                if (b.x === x && b.y === y) { free = false; break; }
+            }
+            if (free && map[y]?.[x] === T.GRASS) {
+                const b = new Building(x, y, 'barracks', TEAM.ORC);
+                b.hp = 0;
+                b.isComplete = false;
+                buildings.push(b);
+                gold -= 120;
+                wood -= 50;
+                // Assign a peasant to build
+                const builder = peasants.find(p => p.state === 'idle');
+                if (builder) {
+                    builder.commandBuild(b);
+                }
+            }
+        }
+    }
+
+    // 3. Produce footmen
+    const barrack = orcBuildings.find(b => b.type === 'barracks' && b.isComplete);
+    if (barrack) {
+        if (!barrack.productionQueue) barrack.productionQueue = [];
+        const footmen = orcUnits.filter(u => u.type === 'footman');
+        if (footmen.length < 8 && barrack.productionQueue.length < 2 && gold >= 60 && foodUsed < foodCap) {
+            barrack.productionQueue.push('footman');
+            gold -= 60;
+        }
+    }
+
+    // 4. Attack if we have enough units
+    const combatUnits = orcUnits.filter(u => u.type !== 'peasant' && u.isAlive);
+    if (combatUnits.length > 3) {
+        // Find a target: closest human unit or building
+        let target = null;
+        let minDist = Infinity;
+        for (const u of humanUnits) {
+            if (!u.isAlive) continue;
+            const d = Math.abs(u.x - combatUnits[0].x) + Math.abs(u.y - combatUnits[0].y);
+            if (d < minDist) { minDist = d; target = u; }
+        }
+        if (!target) {
+            // Attack buildings
+            for (const b of buildings) {
+                if (b.team === TEAM.HUMAN && b.isAlive) {
+                    const d = Math.abs(b.x - combatUnits[0].x) + Math.abs(b.y - combatUnits[0].y);
+                    if (d < minDist) { minDist = d; target = b; }
+                }
+            }
+        }
+        if (target) {
+            // Send all combat units to attack
+            for (const u of combatUnits) {
+                if (u.state === 'idle' || u.state === 'move') {
+                    if (target instanceof Unit) {
+                        u.commandAttack(target);
+                    } else {
+                        u.commandMove(target.x, target.y);
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Workers gather resources
+    for (const p of peasants) {
+        if (p.state === 'idle') {
+            // Find nearest gold or tree
+            const res = p.findNearestResource();
+            if (res) {
+                p.commandGather(res.type, res.target);
+            }
+        }
+    }
+}
+
+// ---- GAME UPDATE ----
+function update(dt) {
+    gameTime += dt;
+
+    // Update units
+    for (const u of units) {
+        u.update(dt);
+    }
+
+    // Update buildings
+    for (const b of buildings) {
+        b.update(dt);
+    }
+
+    // Remove dead units after a delay (immediately for simplicity)
+    units = units.filter(u => u.isAlive);
+
+    // Check for combat: adjacent enemies attack each other
+    for (let i = 0; i < units.length; i++) {
+        for (let j = i+1; j < units.length; j++) {
+            const a = units[i];
+            const b = units[j];
+            if (a.team === b.team) continue;
+            if (!a.isAlive || !b.isAlive) continue;
+            const dist = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+            if (dist <= a.range && a.attackCooldown <= 0) {
+                a.performAttack(b);
+                a.attackCooldown = 1.0;
+            }
+            if (dist <= b.range && b.attackCooldown <= 0) {
+                b.performAttack(a);
+                b.attackCooldown = 1.0;
+            }
+        }
+    }
+
+    // AI update every 0.5s
+    if (gameTime % 0.5 < dt) {
+        updateAI(dt);
+    }
+
+    // Food cap
+    foodCap = 12 + buildings.filter(b => b.type === 'farm' && b.isComplete && b.isAlive).length * 6;
+
+    // Update UI
+    updateUI();
+}
+
+function updateUI() {
+    goldSpan.textContent = Math.floor(gold);
+    woodSpan.textContent = Math.floor(wood);
+    foodSpan.textContent = `${foodUsed}/${foodCap}`;
+    popSpan.textContent = `👤 ${units.filter(u => u.isAlive).length}`;
+    if (selectedUnits.length === 0) selInfo.textContent = 'No selection';
+    else if (selectedUnits.length === 1) {
+        const u = selectedUnits[0];
+        selInfo.textContent = `${u.type} (HP: ${Math.floor(u.hp)}/${u.maxHp})`;
+    } else {
+        selInfo.textContent = `${selectedUnits.length} units selected`;
+    }
+}
+
+// ---- RENDER ----
+function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw map tiles
+    for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+            drawTile(x, y);
+        }
+    }
+
+    // Draw buildings (under units)
+    for (const b of buildings) {
+        b.render(ctx);
+    }
+
+    // Draw units
+    for (const u of units) {
+        const selected = selectedUnits.includes(u);
+        u.render(ctx, selected);
+    }
+
+    // Selection box
+    if (selectionBox) {
+        ctx.strokeStyle = '#ffeb3b';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4,4]);
+        const x1 = Math.min(selectionBox.x1, selectionBox.x2);
+        const y1 = Math.min(selectionBox.y1, selectionBox.y2);
+        const w = Math.abs(selectionBox.x2 - selectionBox.x1);
+        const h = Math.abs(selectionBox.y2 - selectionBox.y1);
+        ctx.strokeRect(x1, y1, w, h);
+        ctx.setLineDash([]);
+    }
+
+    // Minimap (simple)
+    const mmX = 810, mmY = 10, mmW = 80, mmH = 60;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(mmX, mmY, mmW, mmH);
+    ctx.strokeStyle = '#888';
+    ctx.strokeRect(mmX, mmY, mmW, mmH);
+    // Draw units as small dots
+    const scaleX = mmW / COLS;
+    const scaleY = mmH / ROWS;
+    for (const u of units) {
+        if (!u.isAlive) continue;
+        ctx.fillStyle = u.team === TEAM.HUMAN ? '#4a8af4' : '#e04a4a';
+        ctx.fillRect(mmX + u.x * scaleX, mmY + u.y * scaleY, 2, 2);
+    }
+    for (const b of buildings) {
+        if (!b.isAlive) continue;
+        ctx.fillStyle = b.team === TEAM.HUMAN ? '#2a6aaa' : '#aa2a2a';
+        ctx.fillRect(mmX + b.x * scaleX, mmY + b.y * scaleY, 3, 3);
+    }
+
+    // Cursor tile highlight
+    if (mouseTile.x >= 0 && mouseTile.x < COLS && mouseTile.y >= 0 && mouseTile.y < ROWS) {
+        const p = tileToScreen(mouseTile.x, mouseTile.y);
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2,2]);
+        ctx.strokeRect(p.x - TILE_W/2, p.y - 4, TILE_W, 8);
+        ctx.setLineDash([]);
+    }
+}
+
+function drawTile(tx, ty) {
+    const tile = map[ty]?.[tx];
+    if (tile === undefined) return;
+    const { x, y } = tileToScreen(tx, ty);
+
+    // Base color
+    let color;
+    switch (tile) {
+        case T.GRASS: color = (tx + ty) % 2 === 0 ? '#3d7a4a' : '#4a8a5a'; break;
+        case T.WATER: color = '#1a5276'; break;
+        case T.TREE: color = '#2d6a2a'; break;
+        case T.GOLD: color = '#d4a017'; break;
+        default: color = '#3d5a80';
+    }
+    // Draw isometric tile
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + TILE_W, y + TILE_H);
+    ctx.lineTo(x, y + TILE_H * 2);
+    ctx.lineTo(x - TILE_W, y + TILE_H);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+
+    // Tree detail
+    if (tile === T.TREE) {
+        ctx.fillStyle = '#1e4a1a';
+        ctx.beginPath();
+        ctx.arc(x, y-2, 6, 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = '#2d6a2a';
+        ctx.beginPath();
+        ctx.arc(x-3, y-5, 4, 0, Math.PI*2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x+3, y-5, 4, 0, Math.PI*2);
+        ctx.fill();
+    }
+    // Gold mine detail
+    if (tile === T.GOLD) {
+        ctx.fillStyle = '#b8860b';
+        ctx.beginPath();
+        ctx.arc(x, y, 8, 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = '#ffd700';
+        ctx.font = '10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('💰', x, y);
+    }
+}
+
+// ---- INPUT HANDLING ----
+canvas.addEventListener('mousedown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const mx = (e.clientX - rect.left) * scaleX;
+    const my = (e.clientY - rect.top) * scaleY;
+    const tile = screenToTile(mx, my);
+    mouseTile = tile;
+
+    if (e.button === 0) { // left click
+        mouseDown = true;
+        dragStart = { x: mx, y: my };
+        dragEnd = null;
+        selectionBox = null;
+    } else if (e.button === 2) { // right click
+        // Command
+        if (tile.x >= 0 && tile.x < COLS && tile.y >= 0 && tile.y < ROWS) {
+            handleRightClick(tile.x, tile.y, mx, my);
+        }
+    }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const mx = (e.clientX - rect.left) * scaleX;
+    const my = (e.clientY - rect.top) * scaleY;
+    const tile = screenToTile(mx, my);
+    mouseTile = tile;
+    tileXSpan.textContent = tile.x;
+    tileYSpan.textContent = tile.y;
+
+    if (mouseDown && dragStart) {
+        dragEnd = { x: mx, y: my };
+        selectionBox = { x1: dragStart.x, y1: dragStart.y, x2: mx, y2: my };
+    }
+});
+
+canvas.addEventListener('mouseup', (e) => {
+    if (e.button === 0 && mouseDown) {
+        mouseDown = false;
+        if (selectionBox) {
+            // Select units inside box
+            const x1 = Math.min(selectionBox.x1, selectionBox.x2);
+            const y1 = Math.min(selectionBox.y1, selectionBox.y2);
+            const x2 = Math.max(selectionBox.x1, selectionBox.x2);
+            const y2 = Math.max(selectionBox.y1, selectionBox.y2);
+            // Convert screen coords to tile coords? Better: check unit screen positions
+            selectedUnits = [];
+            for (const u of units) {
+                if (!u.isAlive || u.team !== TEAM.HUMAN) continue;
+                const pos = tileToScreen(u.x, u.y);
+                const px = pos.x;
+                const py = pos.y - 10;
+                if (px >= x1 && px <= x2 && py >= y1 && py <= y2) {
+                    selectedUnits.push(u);
+                }
+            }
+            selectionBox = null;
+        } else {
+            // Single click select
+            const tile = screenToTile(dragStart.x, dragStart.y);
+            if (tile.x >= 0 && tile.x < COLS && tile.y >= 0 && tile.y < ROWS) {
+                // Find closest unit at that tile
+                let closest = null;
+                let minDist = Infinity;
+                for (const u of units) {
+                    if (!u.isAlive || u.team !== TEAM.HUMAN) continue;
+                    const d = Math.abs(u.x - tile.x) + Math.abs(u.y - tile.y);
+                    if (d < 0.5 && d < minDist) {
+                        minDist = d;
+                        closest = u;
+                    }
+                }
+                if (closest) {
+                    selectedUnits = [closest];
+                } else {
+                    selectedUnits = [];
+                }
+            } else {
+                selectedUnits = [];
+            }
+        }
+        dragStart = null;
+        dragEnd = null;
+        updateUI();
+    }
+});
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+function handleRightClick(tx, ty, screenX, screenY) {
+    if (selectedUnits.length === 0) return;
+    // Determine target: unit, building, resource, or ground
+    let targetUnit = null;
+    for (const u of units) {
+        if (!u.isAlive || u.team === TEAM.HUMAN) continue;
+        if (Math.abs(u.x - tx) + Math.abs(u.y - ty) < 0.5) {
+            targetUnit = u;
+            break;
+        }
+    }
+    let targetBuilding = null;
+    for (const b of buildings) {
+        if (!b.isAlive || b.team === TEAM.HUMAN) continue;
+        if (b.x === tx && b.y === ty) {
+            targetBuilding = b;
+            break;
+        }
+    }
+    const tileType = map[ty]?.[tx];
+
+    // Command all selected units
+    for (const u of selectedUnits) {
+        if (!u.isAlive) continue;
+        if (targetUnit) {
+            u.commandAttack(targetUnit);
+        } else if (targetBuilding) {
+            u.commandMove(tx, ty);
+        } else if (tileType === T.GOLD || tileType === T.TREE) {
+            if (u.isWorker) {
+                u.commandGather(tileType === T.GOLD ? 'gold' : 'wood', { x: tx, y: ty });
+            } else {
+                u.commandMove(tx, ty);
+            }
+        } else {
+            u.commandMove(tx, ty);
+        }
+    }
+}
+
+// ---- BUTTON COMMANDS ----
+document.getElementById('cmdSelect').addEventListener('click', function() {
+    currentCmd = 'select';
+    setActive(this);
+    document.getElementById('toolName').textContent = 'Select';
+});
+document.getElementById('cmdMove').addEventListener('click', function() {
+    currentCmd = 'move';
+    setActive(this);
+    document.getElementById('toolName').textContent = 'Move';
+});
+document.getElementById('cmdAttack').addEventListener('click', function() {
+    currentCmd = 'attack';
+    setActive(this);
+    document.getElementById('toolName').textContent = 'Attack';
+});
+
+function setActive(btn) {
+    document.querySelectorAll('#toolbar button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+}
+
+// Building buttons
+document.getElementById('btnFarm').addEventListener('click', function() {
+    if (gold < 80) { alert('Not enough gold!'); return; }
+    // Place farm near town hall
+    const th = buildings.find(b => b.type === 'townhall' && b.team === TEAM.HUMAN && b.isComplete);
+    if (!th) { alert('No town hall!'); return; }
+    // Find a free tile adjacent
+    for (let dx = -2; dx <= 2; dx++) {
+        for (let dy = -2; dy <= 2; dy++) {
+            const x = th.x + dx;
+            const y = th.y + dy;
+            if (x < 0 || x >= COLS || y < 0 || y >= ROWS) continue;
+            if (map[y][x] !== T.GRASS) continue;
+            let blocked = false;
+            for (const b of buildings) {
+                if (b.x === x && b.y === y) { blocked = true; break; }
+            }
+            if (!blocked) {
+                const farm = new Building(x, y, 'farm', TEAM.HUMAN);
+                farm.hp = 0;
+                farm.isComplete = false;
+                buildings.push(farm);
+                gold -= 80;
+                // Assign a worker
+                const worker = units.find(u => u.team === TEAM.HUMAN && u.isWorker && u.state === 'idle');
+                if (worker) {
+                    worker.commandBuild(farm);
+                }
+                return;
+            }
+        }
+    }
+    alert('No space to build!');
+});
+
+document.getElementById('btnBarracks').addEventListener('click', function() {
+    if (gold < 120 || wood < 50) { alert('Not enough resources!'); return; }
+    const th = buildings.find(b => b.type === 'townhall' && b.team === TEAM.HUMAN && b.isComplete);
+    if (!th) { alert('No town hall!'); return; }
+    for (let dx = -2; dx <= 2; dx++) {
+        for (let dy = -2; dy <= 2; dy++) {
+            const x = th.x + dx;
+            const y = th.y + dy;
+            if (x < 0 || x >= COLS || y < 0 || y >= ROWS) continue;
+            if (map[y][x] !== T.GRASS) continue;
+            let blocked = false;
+            for (const b of buildings) {
+                if (b.x === x && b.y === y) { blocked = true; break; }
+            }
+            if (!blocked) {
+                const b = new Building(x, y, 'barracks', TEAM.HUMAN);
+                b.hp = 0;
+                b.isComplete = false;
+                buildings.push(b);
+                gold -= 120;
+                wood -= 50;
+                const worker = units.find(u => u.team === TEAM.HUMAN && u.isWorker && u.state === 'idle');
+                if (worker) {
+                    worker.commandBuild(b);
+                }
+                return;
+            }
+        }
+    }
+    alert('No space to build!');
+});
+
+// Train buttons
+document.getElementById('btnPeasant').addEventListener('click', function() {
+    const barrack = buildings.find(b => b.type === 'townhall' && b.team === TEAM.HUMAN && b.isComplete);
+    if (!barrack) { alert('No town hall!'); return; }
+    if (gold < 50) { alert('Not enough gold!'); return; }
+    if (foodUsed >= foodCap) { alert('Not enough food!'); return; }
+    if (!barrack.productionQueue) barrack.productionQueue = [];
+    barrack.productionQueue.push('peasant');
+    gold -= 50;
+});
+
+document.getElementById('btnFootman').addEventListener('click', function() {
+    const barrack = buildings.find(b => b.type === 'barracks' && b.team === TEAM.HUMAN && b.isComplete);
+    if (!barrack) { alert('No barracks!'); return; }
+    if (gold < 60) { alert('Not enough gold!'); return; }
+    if (foodUsed >= foodCap) { alert('Not enough food!'); return; }
+    if (!barrack.productionQueue) barrack.productionQueue = [];
+    barrack.productionQueue.push('footman');
+    gold -= 60;
+});
+
+document.getElementById('btnArcher').addEventListener('click', function() {
+    const barrack = buildings.find(b => b.type === 'barracks' && b.team === TEAM.HUMAN && b.isComplete);
+    if (!barrack) { alert('No barracks!'); return; }
+    if (gold < 80 || wood < 20) { alert('Not enough resources!'); return; }
+    if (foodUsed >= foodCap) { alert('Not enough food!'); return; }
+    if (!barrack.productionQueue) barrack.productionQueue = [];
+    barrack.productionQueue.push('archer');
+    gold -= 80;
+    wood -= 20;
+});
+
+// Reset
+document.getElementById('btnReset').addEventListener('click', function() {
+    if (confirm('Reset game?')) {
+        initGame();
+    }
+});
+
+// ---- GAME LOOP ----
+let lastTime = 0;
+function gameLoop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+
+    update(dt);
+    render();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// ---- START ----
+initGame();
+requestAnimationFrame(gameLoop);
+
+// ---- KEYBOARD SHORTCUTS ----
+document.addEventListener('keydown', (e) => {
+    if (e.key === '1') document.getElementById('cmdSelect').click();
+    if (e.key === '2') document.getElementById('cmdMove').click();
+    if (e.key === '3') document.getElementById('cmdAttack').click();
+    if (e.key === 'f') document.getElementById('btnFarm').click();
+    if (e.key === 'b') document.getElementById('btnBarracks').click();
+    if (e.key === 'p') document.getElementById('btnPeasant').click();
+    if (e.key === 't') document.getElementById('btnFootman').click();
+    if (e.key === 'a') document.getElementById('btnArcher').click();
+    if (e.key === 'r') document.getElementById('btnReset').click();
+});
+
+console.log('🏰 WarCraft 2 Clone Loaded!');
+console.log('📖 Shortcuts: 1=Select, 2=Move, 3=Attack, f=Farm, b=Barracks, p=Peasant, t=Footman, a=Archer, r=Reset');
+</script>
+</body>
+</html>

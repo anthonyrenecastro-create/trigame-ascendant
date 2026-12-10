@@ -1,0 +1,1 @@
+{"description":"TriGame Ascendant WebGL2 runtime. No dependencies; package.json only marks ES modules for Node tests.","name":"trigame-ascendant-web","private":true,"scripts":{"test":"node --test 'tests/*.test.mjs'"},"type":"module"}

@@ -1,4 +1,4 @@
-# Capability Matrix — v0.1.0 (2026-12-10)
+# Capability Matrix — v0.2 Wave 3 (2026-12-10)
 
 Legend: **Done** = implemented and tested · **Partial** = implemented
 subset, limits stated · **Interface** = documented slot, no implementation
@@ -8,10 +8,10 @@ claimed · **Not yet** = specified, not started.
 
 | Capability | State |
 |---|---|
-| Audit TriGame / Terminal Decent / 4 demonstrations | **Blocked** — source not found in account, orgs, or workspace (see AUDIT.md) |
-| Preserve originals in `reference/` | Ready; empty until source is supplied |
-| TriGame interface backward compatibility | Cannot establish without the interfaces |
-| Pygame compatibility | Not claimed; no test suite exists |
+| Audit the five supplied foundations | **Done (Wave 1)** — static audit, docs/FOUNDATION_AUDIT.md; 48 tactical-demo approaches classified (0 implemented as named) |
+| Preserve originals unmodified | **Done** — `foundations/` byte-identical, sha256-verified; copyrighted names stay in reference originals only |
+| TriGame interface backward compatibility | Cannot establish — original TriGame interfaces were not supplied; foundations are standalone demos |
+| Pygame compatibility | Not claimed; not a dependency. Test suite exists (47 tests) |
 
 ## Unified core (spec §3)
 
@@ -20,7 +20,7 @@ claimed · **Not yet** = specified, not started.
 | Vec2/3/4, matrices, transform hierarchies, quaternions | Done |
 | Spatial hashing | Done |
 | Bounding volume hierarchy | Not yet (AABB + spatial hash only) |
-| Frustum intersection | Partial — near-plane clipping + backface culling; no frustum-plane culling |
+| Frustum intersection | Done — CPU near-plane clipping + backface culling; WebGL2 Gribb–Hartmann frustum-plane culling with drawn/culled counts in HUD |
 | Ray intersections (sphere/AABB/plane) | Done |
 | Numerical integration, fixed-timestep | Done (semi-implicit Euler, 60 Hz stepper) |
 | Deterministic seeded randomness | Done (SplitMix64, tested) |
@@ -33,21 +33,21 @@ claimed · **Not yet** = specified, not started.
 
 | Capability | State |
 |---|---|
-| 2D / raycast 2.5D / isometric / polygonal 3D / cinematic modes | Done (CPU); cinematic also in WebGL |
+| 2D / raycast 2.5D / isometric / polygonal 3D / cinematic modes | Done — CPU reference renders + WebGL2 unified perspectives (orbit/FP/isometric-ortho/6DOF/cinematic/raycast diagnostic) over one persistent world, screenshots in docs/screenshots/ |
 | Vertex transform, triangle rasterization, perspective-correct interpolation | Done |
 | Near-plane clipping, depth buffering, backface culling | Done |
 | Frustum/occlusion culling | Partial (backface + near clip only) |
 | Texture sampling | Partial — procedural checker markings via UV; no image textures |
-| Mesh instancing, material batching | Not yet (shared mesh objects reused, drawn per node) |
-| Dynamic lighting | Partial — one directional light, per-pixel |
+| Mesh instancing, material batching | Done (WebGL2) — instanced drawing grouped by geometry+material (pillars, trees, figure/agent parts, spires); CPU backend still per-node |
+| Dynamic lighting | Partial — one directional light, per-pixel cel in both backends; no point/spot lights yet |
 | Transparent surfaces, emissive materials | Done |
-| Shadow mapping | Not yet |
+| Shadow mapping | Done (WebGL2) — one directional shadow map, 512–2048 by profile, 3×3 PCF, real UI toggle; CPU backend none |
 | Fog / atmospheric attenuation | Done (exp2) |
-| HDR tone mapping | Partial — filmic highlight shoulder, no HDR buffers |
-| Bloom, anti-aliasing (SSAA), render-to-texture | Bloom + SSAA done; render-to-texture is the framebuffer itself, no texture objects |
-| Cel: quantized diffuse, shadow bands, outlines, rim, emissive pulse, specular, gradient/checker markings, color grading | Done (outlines via depth discontinuity; grading via fog/vignette/shoulder) |
+| HDR tone mapping | Partial — WebGL2 renders to RGBA16F when EXT_color_buffer_float is available (RGBA8 fallback), ACES-approx filmic composite + vignette + grade; CPU filmic shoulder |
+| Bloom, anti-aliasing (SSAA), render-to-texture | Done — WebGL2 RTT scene target, threshold + separable-blur bloom (quarter res), real toggle; canvas MSAA + adaptive resolution; CPU bloom + SSAA |
+| Cel: quantized diffuse, shadow bands, outlines, rim, emissive pulse, specular, gradient/checker markings, color grading | Done — WebGL2 fragment shader (band-edge gradient, gradient shadow tint, checker+stripe patterns, animated emission); outlines are **inverted hull** in WebGL2, depth-discontinuity on CPU |
 | CPU software backend | Done (NumPy-vectorized + pure-Python fallback, parity-tested) |
-| Accelerated backend | Done for browser (WebGL); native GPU backend not yet |
+| Accelerated backend | **Done (Wave 2)** — raw WebGL2, zero dependencies/CDN (offline clean clone); Three.js deliberately not used; WebGPU future optional only. Depth, perspective+ortho cameras, instancing, frustum culling, transparent+emissive, fog. GPU FPS **not yet measured** (headless SwiftShader only, see Optimization) |
 
 ## Procedural graphics (spec §6)
 
@@ -95,11 +95,11 @@ claimed · **Not yet** = specified, not started.
 
 | Capability | State |
 |---|---|
-| Adaptive resolution/quality controller | Done (frame-time EMA + hysteresis tiers) |
+| Adaptive resolution/quality controller | Done — Python controller + browser Low/Balanced/High/Cinematic profiles (render scale, DPR cap, shadow size, bloom) and frame-time adaptive resolution toggle |
 | Object pooling, vectorized ops (NumPy), bounded memory | Done |
-| Profiling | Partial — benchmark CLI (frame times, triangle counts); no in-engine profiler UI |
-| Texture atlases, instancing, mesh simplification, deferred loading | Not yet |
-| 30 FPS @720p CPU / 60 FPS @1080p accelerated | **Not met on CPU** (measured ~0.3 FPS @720p on the dev VM — see BENCHMARKS.md); WebGL runtime is the real-time path, unmeasured on reference hardware |
+| Profiling | Partial — benchmark CLI + browser HUD (fps, frame ms, draw calls, triangles, drawn/culled/instanced, render size); no GPU timer queries yet |
+| Texture atlases, instancing, mesh simplification, deferred loading | Instancing done (WebGL2); atlases/simplification/streaming not yet — procedural UV patterns instead of image textures |
+| 30 FPS @720p CPU / 60 FPS @1080p accelerated | **Not met on CPU** (Wave 1: ~0.7–0.8 FPS at 640×360). **Accelerated targets not verified**: headless verification used SwiftShader software GL on this VM — median frame ~300 ms (Low, 832×520), ~450 ms (Balanced, 1088×680), ~580 ms (High, 1280×800), ~20k triangles / ~240 draw calls. That is a software rasterizer on shared CPU, not GPU evidence either way; measure on real hardware before claiming |
 
 ## Integrations (spec §12)
 
@@ -110,8 +110,9 @@ All seven (BRMO Flash/Secure, pVRAM, HRM, EVIE, A.X.I.S., IFT):
 
 | Capability | State |
 |---|---|
-| Ascendant Studio visual editor | Not yet (Phase 6) — no decorative controls were built |
-| Ascendant Sanctum demo | Partial — navigable in WebGL (orbit/zoom), monumental hall, cel architecture, animated biomechanical figures, recursive towers, energy core + rings, conduits, terrain, A*-driven agents, particles, fog; first/third-person/isometric/free-flight cameras and technical visualization mode not yet (isometric/raycast/2D are separate demo renders) |
+| Ascendant Studio visual editor | **Done — functional slice (Wave 3)** — `web/studio.html` over the Wave 2 renderer/world: orbit viewport, exact ray-triangle click picking + highlight/axes, hierarchy (search, visibility), inspector (name/transform/flags), material cel editor (copy-on-write), translate/rotate/scale drag + numeric, grid snapping + axis keys, duplicate/delete, 14 procedural prefabs + imported-JSON assets, undo/redo, play/pause/stop(snapshot restore)/step/reset/new, project save/open (schema v1, validated) + scene export, console (help/list/select/spawn/…), perf monitor, lighting/sky/fog + quality, grid/nav/collision/trigger overlays, animation preview, agent panel, trigger/objective/faction/resource panels. **Disabled+labelled, not faked:** terrain sculpting, glTF import, playable-build export; shader viewer read-only (uniforms live, recompilation not implemented). No drag-drop placement (click-to-spawn at focus), no multi-select, transform drag is ground-plane/axis-constrained (no gizmo handles) |
+| Character/agent tooling (Wave 3) | Done (editor slice) — gait clip timeline scrub + preview + per-figure gait speed (used in play), agent FSM state/target/path readout, speed edit, A* retarget with fail-clean refusal; trigger zones evaluated in play (zone entry completes objective, verified headless) |
+| Ascendant Sanctum demo | Partial — navigable in browser across all perspectives over one persistent world (hall, core+rings+field, towers, terrain, settlement, landing platform + operable spacecraft, FK figures, A* agents, bounded particles, radar/targeting in 6DOF, raycast diagnostic); interior/doors/tactical encounters/settlement management not yet (later waves) |
 
 ## Compatibility, testing (spec §15–16)
 
@@ -120,15 +121,31 @@ All seven (BRMO Flash/Secure, pVRAM, HRM, EVIE, A.X.I.S., IFT):
 | OBJ, PNG, JSON scenes | Done |
 | glTF/GLB, JPEG, WAV | Not yet |
 | Python SDK API | Done (`trigame_ascendant` package) |
-| Browser runtime | Done (WebGL, shared cel model; shared schemas/fixtures not yet) |
+| Browser runtime | **Done (Wave 2)** — `web/index.html` + ES modules in `web/engine/`; serve repo root over http (ES-module CORS blocks file:// in most browsers); no dependencies |
 | Windows/Linux install docs | Done (README; stdlib-only core) |
-| Automated tests | Done — 36 tests: math, rendering, depth, collision, physics, animation, determinism, serialization, agents, adaptive, adapters |
+| Automated tests | Done — 47 Python tests + 94 Node tests (`node --test 'web/tests/*.test.mjs'`): Wave 2 engine suite + Studio core (undo/redo, picking incl. torus-hole, snapping, project round-trip/validation, hierarchy, prefabs, gait, triggers, console parsing) |
 | Benchmark suite | Partial — frame-time/triangle benchmark CLI with recorded results; no GPU/memory/throughput suite yet |
 
 ## Phase status (spec §17)
 
-- Phase 1 (audit, architecture, migration plan, baseline tests): **done**,
-  with the foundation audit blocked on missing source.
+- v0.2 Wave 1 (repository completeness + foundation audit): **done**.
+- v0.2 Wave 3 (priorities 6–7: Ascendant Studio + character/agent
+  integration): **done** — functional editor slice above, 94 Node tests,
+  Studio screenshots (default/selected/play, objective-complete banner)
+  in docs/screenshots/, CDP-verified click-select, inspector edit +
+  undo/redo, console spawn, play-mode trigger→objective, stop-restore.
+  Headless verification used a mechanically inlined single-file bundle of
+  the same modules because this VM's Chromium blocks localhost/file
+  module loads (local-network access checks); the shipped entry point is
+  `web/studio.html` served over http. SwiftShader frame times (~200 ms
+  at Low) are software-rasterizer numbers, not GPU evidence.
+- v0.2 Wave 2 (priorities 3–5: accelerated rendering + shared scene,
+  consolidated math/physics/navigation in JS, cinematic cel): **done** —
+  WebGL2 runtime, unified perspectives over one persistent Sanctum world,
+  shadow map, instancing, frustum culling, bloom/filmic post, quality
+  profiles + adaptive resolution, 74 Node tests, screenshots verified
+  visually (docs/screenshots/). Studio/WorldKit/gameplay tools remain
+  later waves; GPU performance unmeasured.
 - Phase 2 (math, scene graph, entities, rendering abstraction): **done**
   for the CPU/WebGL scope above.
 - Phase 3 (true 3D, materials, cel): **done** at reference-backend scope;
