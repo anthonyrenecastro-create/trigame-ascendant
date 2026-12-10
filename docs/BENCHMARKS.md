@@ -58,3 +58,43 @@ evidence. The 30 FPS @720p / 60 FPS @1080p accelerated targets remain
 backend numbers above stand (~0.6 FPS at 640×360, target not met).
 Simulation is fixed-step friendly and independent of render rate;
 adaptive resolution trades pixels, never simulation correctness.
+
+## v0.3 Wave 2 material/texture numbers (2026-12-10, local/unreleased)
+
+CPU (Node v24, this VM, `node scripts/benchmark-materials.mjs`; the VM
+was also running headless Chromium during part of the measurement, so
+treat these as upper-bound costs, not clean-room figures):
+
+- Procedural carved-stone albedo: 128² ≈ 120 ms, 256² ≈ 302 ms,
+  512² ≈ 1,174 ms, 1024² ≈ 5,049 ms (warm lattice cache; generation is
+  asynchronous with placeholders in the renderer, so this is preparation
+  latency, not frame cost).
+- Atlas pack 4×256px tiles ≈ 0.00 ms; compose (generate + pack +
+  extrude) ≈ 2,365 ms.
+- Create all 24 presets ≈ 1.3 ms; serialize + restore one material
+  ≈ 0.5 ms; memory-manager 1,000-entry register/acquire/release/evict
+  cycle ≈ 11 ms.
+- Build Sanctum world ≈ 41 ms; build Material Laboratory ≈ 18 ms.
+- One 256×256 RGBA8 texture + mip chain = 349,524 estimated GPU bytes.
+  Stored-block PNG of the same texture = 262,488 bytes of *storage* —
+  the GPU still allocates the full decoded footprint (BRMO note:
+  compressed size ≠ decoded GPU memory).
+
+Browser frame times (headless Chromium, **SwiftShader software GL**,
+800×500 window, Material Laboratory: 272 draw calls, 51,620 triangles,
+69 GPU textures, 34.42 MiB estimated; 6-frame rAF averages via
+`scripts/browser-material-check.mjs`):
+
+| Quality tier | Avg frame | p95 |
+|---|---|---|
+| Low (512px cap, 64 MiB budget, 512 shadow, MSAA 2) | ≈ 2,780 ms | ≈ 3,083 ms |
+| Balanced (1024px, 128 MiB, 1024 shadow, MSAA 4) | ≈ 2,836 ms | ≈ 5,733 ms |
+| High (2048px, 256 MiB, 2048 shadow, MSAA 4) | ≈ 2,822 ms | ≈ 3,133 ms |
+
+These are software-rasterizer numbers on a 1.5-vCPU VM with a heavy
+unified cel/PBR fragment shader — **not GPU evidence**. Texture-quality
+tiers barely move SwiftShader frame time because fragment shading, not
+texture residency, dominates; the tiers bound memory and upload size.
+Real-GPU performance remains **unverified** until measured on hardware.
+Sanctum (Low): 244 draw calls, 58,880 triangles, 33 textures,
+19.3 MiB estimated.

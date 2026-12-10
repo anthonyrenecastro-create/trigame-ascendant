@@ -10,7 +10,18 @@ monumental architecture, restrained illumination, elaborate silhouettes,
 geometric symbolism — inspired by sophisticated Japanese RPG aesthetics,
 with no copied assets, characters or environments.
 
-**Status: v0.2.0 — WorldKit, gameplay framework, Sanctum vertical slice.**
+**Status: v0.3.0 released (Professional Polishing and Production Readiness).**
+Wave 2 (advanced texture/material system) adds real PNG/JPEG/WebP
+texture upload and decoding, hybrid PBR+cel materials (albedo/normal/
+roughness/metallic/AO/emissive/opacity/height maps, tangent-space
+normals, parallax, alpha modes), atlases and procedural texture arrays,
+24 original material presets, 24 procedural texture generators with PNG
+export, a Studio material workspace with live preview, texture memory
+budgets/refcounting/LRU eviction/context-loss recovery, WorldKit
+material packages, glTF/GLB material textures, and the Ascendant
+Material Laboratory (`web/material-lab.html`); the Sanctum is textured
+(22/24 materials). Wave 1 was the cinematic graphical refinement.
+Neither wave is pushed or deployed; version not bumped.
 Wave 4 adds Ascendant WorldKit (`web/engine/worldkit.js` + 8 bundled
 content packages in `packages/`: character, spacecraft, building, planet,
 faction, civilization, mission/dialogue, material — validated manifests
@@ -25,9 +36,9 @@ versioned save/load — each system independently disable-able), and the
 Sanctum vertical slice in the runtime: speak with the Warden, gather
 crystal, construct at the settlement, defeat hostile sentinels, then board
 the spacecraft into 6DOF — first/third-person, isometric squad orders,
-developer-mode overlay (V), save/load. glTF is static-mesh only and
-PNG/JPEG/WAV are header-validated (texture upload/audio not yet wired);
-see the capability matrix for exact limits.
+developer-mode overlay (V), save/load. glTF is static-mesh only
+(skinning/animation is a later wave); WAV is header-validated (audio
+playback not yet wired); see the capability matrix for exact limits.
 Wave 3 added Ascendant Studio editor + character/agent tools.
 Wave 3 adds Ascendant Studio (`web/studio.html`): a functional editor over
 the same WebGL2 renderer and persistent Sanctum world — ray-picking

@@ -6,36 +6,48 @@
 <title>Ascendant Studio — TriGame Ascendant</title>
 <style>
   :root {
-    --bg: #0b0a14; --panel: #16132a; --panel2: #1d1938; --ink: #e8e2f2;
-    --muted: #a79fc0; --gold: #e3b341; --crimson: #c93a44; --violet: #8b6fd8;
-    --cyan: #57c8dc; --line: rgba(227, 179, 65, 0.32); --line2: #38315f;
+    /* Wave 4 graphite workspace: understated dark panels, restrained
+       metallic accents, one muted gold for selection/brand only. */
+    --bg: #17181c; --panel: #1e2026; --panel2: #24262f; --panel3: #2b2e38;
+    --ink: #e6e8ee; --muted: #9aa0b0; --gold: #c9a45c; --crimson: #b84a52;
+    --violet: #8d94c9; --cyan: #6fb7c9; --metal: #b8bcc6;
+    --line: rgba(201, 164, 92, 0.35); --line2: #343743;
+    --left-w: 300px; --right-w: 360px; --bottom-h: 196px;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 13px; }
-  body { display: grid; grid-template-rows: 50px 1fr 178px;
-    grid-template-columns: 282px 1fr 348px; height: 100vh; overflow: hidden; }
+  body { display: grid; height: 100vh; overflow: hidden;
+    grid-template-rows: auto 1fr 6px var(--bottom-h) auto;
+    grid-template-columns: var(--left-w) 6px 1fr 6px var(--right-w); }
+  body.left-closed { --left-w: 0px; }
+  body.right-closed { --right-w: 0px; }
+  body.bottom-closed { --bottom-h: 0px; }
+  body.left-closed #left, body.right-closed #right,
+  body.bottom-closed #bottom { visibility: hidden; }
   button, select, input[type="text"], input[type="number"] {
-    background: #241f42; color: var(--ink); border: 1px solid #453d75;
-    border-radius: 6px; padding: 4px 8px; font-size: 12.5px; }
+    background: var(--panel3); color: var(--ink); border: 1px solid #3d414f;
+    border-radius: 5px; padding: 4px 8px; font-size: 12.5px; }
+  button:focus-visible, select:focus-visible, input:focus-visible {
+    outline: 2px solid var(--cyan); outline-offset: 1px; }
   button { cursor: pointer; }
   button:hover:not(:disabled) { border-color: var(--gold); }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
-  button.active { background: linear-gradient(135deg, var(--crimson), #6d3fb8);
-    border-color: var(--gold); color: #fff; }
-  button.primary { background: linear-gradient(135deg, #7a2d35, #4a2d85);
-    border-color: var(--gold); }
-  input[type="color"] { width: 38px; height: 24px; padding: 1px; background: #241f42;
-    border: 1px solid #453d75; border-radius: 6px; }
+  button.active { background: #3a3f52; border-color: var(--gold);
+    color: #fff; box-shadow: inset 0 0 0 1px rgba(201,164,92,.45); }
+  button.primary { background: #33384a; border-color: var(--gold); }
+  input[type="color"] { width: 38px; height: 24px; padding: 1px;
+    background: var(--panel3); border: 1px solid #3d414f; border-radius: 5px; }
   input[type="range"] { accent-color: var(--gold); }
   label { color: var(--muted); }
   /* toolbar */
-  #toolbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px;
+  #toolbar { grid-column: 1 / -1; grid-row: 1; display: flex;
+    align-items: center; gap: 8px;
     padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line);
-    overflow-x: auto; white-space: nowrap; }
-  #toolbar h1 { margin: 0 6px 0 0; font-size: 16px; letter-spacing: 0.12em;
-    background: linear-gradient(90deg, var(--gold), #f2d492, var(--violet));
-    -webkit-background-clip: text; background-clip: text; color: transparent; }
+    flex-wrap: wrap; row-gap: 5px; }
+  #toolbar h1 { margin: 0 6px 0 0; font-size: 15px; letter-spacing: 0.14em;
+    color: var(--metal); font-weight: 700; }
+  #toolbar h1 b { color: var(--gold); font-weight: 700; }
   .sep { width: 1px; height: 26px; background: var(--line2); flex: none; }
   .group { display: flex; gap: 4px; align-items: center; }
   .group > span { color: var(--muted); font-size: 11px; text-transform: uppercase;
@@ -43,9 +55,15 @@
   #mode-badge { margin-left: auto; color: var(--gold); font-weight: 650;
     letter-spacing: 0.1em; }
   /* side panels */
-  .side { background: var(--panel); overflow-y: auto; padding: 10px; }
-  #left { border-right: 1px solid var(--line2); }
-  #right { border-left: 1px solid var(--line2); }
+  .side { background: var(--panel); overflow-y: auto; overflow-x: hidden;
+    padding: 10px; min-width: 0; min-height: 0; }
+  #left { grid-column: 1; grid-row: 2; }
+  #right { grid-column: 5; grid-row: 2; }
+  .splitter { background: var(--line2); z-index: 5; touch-action: none; }
+  .splitter:hover, .splitter.dragging { background: var(--gold); }
+  #splitter-left { grid-column: 2; grid-row: 2; cursor: col-resize; }
+  #splitter-right { grid-column: 4; grid-row: 2; cursor: col-resize; }
+  #splitter-bottom { grid-column: 1 / -1; grid-row: 3; cursor: row-resize; }
   .side h2 { margin: 4px 0 8px; font-size: 12px; text-transform: uppercase;
     letter-spacing: 0.12em; color: var(--gold); }
   .side section { margin-bottom: 16px; }
@@ -69,9 +87,12 @@
   #hierarchy { display: grid; gap: 1px; }
   .hrow { display: flex; align-items: center; gap: 5px; padding: 2px 5px;
     border-radius: 5px; cursor: pointer; white-space: nowrap; overflow: hidden; }
-  .hrow:hover { background: #262052; }
-  .hrow.selected { background: linear-gradient(90deg, rgba(201,58,68,.45),
-    rgba(109,63,184,.45)); outline: 1px solid var(--gold); }
+  .hrow:hover { background: var(--panel3); }
+  .hrow.selected { background: #343a4e; outline: 1px solid var(--gold); }
+  .hrow.context-dim { opacity: 0.55; }
+  .hrow .twisty { width: 16px; flex: none; padding: 0; background: none;
+    border: none; color: var(--muted); font-size: 10px; }
+  .hrow .cat-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
   .hrow .name { overflow: hidden; text-overflow: ellipsis; flex: 1; }
   .hrow .eye { padding: 0 5px; font-size: 11px; background: transparent;
     border-color: transparent; color: var(--muted); }
@@ -79,13 +100,17 @@
   .hrow .kind { color: var(--muted); font-size: 10.5px; }
   /* assets */
   #prefabs { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-  #prefabs button { text-align: left; }
+  #prefabs button { text-align: left; display: flex; gap: 7px;
+    align-items: center; }
+  #prefabs canvas.thumb { width: 34px; height: 34px; flex: none;
+    border-radius: 4px; background: #191b21; border: 1px solid var(--line2); }
   #prefabs button small { display: block; color: var(--muted); font-size: 10.5px; }
   /* viewport */
-  #viewport-wrap { position: relative; min-width: 0; min-height: 0; background: #07060f; }
+  #viewport-wrap { grid-column: 3; grid-row: 2; position: relative;
+    min-width: 0; min-height: 0; background: #101116; }
   #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
     touch-action: none; cursor: crosshair; }
-  .overlay { position: absolute; background: rgba(18,16,32,.88);
+  .overlay { position: absolute; background: rgba(24,25,31,.88);
     border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
     font-size: 12px; line-height: 1.55; font-variant-numeric: tabular-nums;
     pointer-events: none; }
@@ -96,11 +121,27 @@
     font-weight: 650; }
   #viewport-help { right: 10px; bottom: 10px; color: var(--muted); max-width: 300px; }
   /* bottom strip */
-  #bottom { grid-column: 1 / -1; display: grid; grid-template-columns: 1.5fr 1fr;
-    border-top: 1px solid var(--line); background: var(--panel); min-height: 0; }
-  #console-pane, #anim-pane { padding: 8px 12px; display: flex; flex-direction: column;
-    min-height: 0; }
-  #anim-pane { border-left: 1px solid var(--line2); }
+  #bottom { grid-column: 1 / -1; grid-row: 4; display: flex;
+    flex-direction: column; background: var(--panel); min-height: 0;
+    overflow: hidden; }
+  #dock-tabs { display: flex; gap: 2px; padding: 4px 8px 0;
+    border-bottom: 1px solid var(--line2); align-items: center; }
+  #dock-tabs button { border-bottom: none; border-radius: 5px 5px 0 0;
+    background: transparent; color: var(--muted); }
+  #dock-tabs button.active { background: var(--panel2); color: var(--ink);
+    box-shadow: none; border-color: var(--line2); }
+  .dock-pane { flex: 1; padding: 8px 12px; display: none;
+    flex-direction: column; min-height: 0; }
+  .dock-pane.active { display: flex; }
+  #telemetry-grid { display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 6px 18px; font-variant-numeric: tabular-nums; }
+  #telemetry-grid b { color: var(--gold); font-weight: 650; }
+  #frame-spark { width: 100%; height: 44px; background: #191b21;
+    border: 1px solid var(--line2); border-radius: 5px; }
+  #problems-list { flex: 1; overflow-y: auto; font-family: ui-monospace,
+    Consolas, monospace; font-size: 12px; line-height: 1.6; }
+  #problems-list .prob { color: #f0a0a6; }
+  #anim-ruler { width: 100%; height: 18px; display: block; }
   #console-log { flex: 1; overflow-y: auto; font-family: ui-monospace, Consolas,
     monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
   #console-log .err { color: #ff8a94; }
@@ -109,24 +150,69 @@
   #console-input { width: 100%; font-family: ui-monospace, Consolas, monospace; }
   .pane-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em;
     color: var(--gold); margin-bottom: 5px; }
-  textarea { width: 100%; background: #100d22; color: #c9c2e8; border: 1px solid
+  textarea { width: 100%; background: #191b21; color: #c9ccd8; border: 1px solid
     var(--line2); border-radius: 6px; font-family: ui-monospace, Consolas, monospace;
     font-size: 11px; }
   .list-item { display: flex; gap: 6px; align-items: center; padding: 4px 6px;
     border: 1px solid var(--line2); border-radius: 6px; }
   .list-item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .done { color: var(--cyan); }
-  @media (max-width: 1100px) {
-    body { grid-template-columns: 220px 1fr 290px; }
-    #viewport-help { display: none; }
+  #status-bar { grid-column: 1 / -1; grid-row: 5; display: flex; gap: 14px;
+    align-items: center; padding: 3px 12px; background: var(--panel2);
+    border-top: 1px solid var(--line2); font-size: 11.5px;
+    color: var(--muted); white-space: nowrap; overflow-x: auto; }
+  #status-bar .grow { flex: 1; }
+  #status-dirty.dirty { color: var(--gold); }
+  #status-problems.has-errors { color: #f0a0a6; }
+  #context-menu { position: fixed; z-index: 60; min-width: 210px;
+    background: var(--panel2); border: 1px solid var(--line2);
+    border-radius: 7px; padding: 4px; box-shadow: 0 10px 28px rgba(0,0,0,.55); }
+  #context-menu button { display: flex; width: 100%; gap: 12px;
+    justify-content: space-between; background: none; border: none;
+    text-align: left; padding: 5px 9px; }
+  #context-menu button:hover:not(:disabled) { background: var(--panel3); }
+  #context-menu button.danger { color: #f0a0a6; }
+  #context-menu .menu-sep { height: 1px; background: var(--line2);
+    margin: 4px 2px; }
+  #context-menu .menu-keys { color: var(--muted); font-size: 11px; }
+  #shortcuts-dialog { position: fixed; z-index: 70; inset: 0;
+    background: rgba(10,10,13,.66); display: flex; align-items: center;
+    justify-content: center; }
+  #shortcuts-dialog[hidden] { display: none; }
+  #shortcuts-card { background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 10px; padding: 18px 22px; max-width: 560px; width: 92vw;
+    max-height: 86vh; overflow-y: auto; }
+  #shortcuts-card table { border-collapse: collapse; width: 100%; }
+  #shortcuts-card td { padding: 3px 10px 3px 0; }
+  #shortcuts-card td.keys { color: var(--gold); white-space: nowrap;
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  #toasts { position: fixed; right: 14px; bottom: 40px; z-index: 80;
+    display: grid; gap: 6px; max-width: 380px; }
+  .toast { background: #3a2b2e; border: 1px solid var(--crimson);
+    color: #f3d7d9; border-radius: 7px; padding: 8px 12px; font-size: 12.5px;
+    box-shadow: 0 8px 22px rgba(0,0,0,.5); }
+  .toast button { float: right; background: none; border: none;
+    color: inherit; padding: 0 0 0 10px; }
+  .inspector-group { font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--muted); margin-top: 4px; }
+  @media (max-width: 1100px) { #viewport-help { display: none; } }
+  @media (max-width: 820px) {
+    /* Narrow: side docks overlay the viewport instead of crushing it. */
+    body { grid-template-columns: 0 0 1fr 0 0 !important; }
+    #left, #right { position: fixed; top: 46px; bottom: 30px; z-index: 40;
+      width: min(320px, 86vw); box-shadow: 0 12px 34px rgba(0,0,0,.6); }
+    #left { left: 0; } #right { right: 0; }
+    body.left-closed #left, body.right-closed #right { display: none; }
+    .splitter { display: none; }
+    #telemetry-grid { grid-template-columns: 1fr 1fr; }
   }
 </style>
 </head>
 <body>
 
 <header id="toolbar">
-  <h1>ASCENDANT STUDIO</h1>
-  <a href="./index.html" style="color:var(--muted);font-size:12px">← Runtime</a>
+  <h1>ASCENDANT <b>STUDIO</b></h1>
+  <a href="./index.html" style="color:var(--muted);font-size:12px">← Runtime</a> <a href="./material-lab.html" style="color:var(--muted);font-size:12px">Material Lab</a>
   <div class="group" role="group" aria-label="Runtime">
     <button id="btn-play" class="primary" title="Play (snapshot taken; Stop restores)">▶ Play</button>
     <button id="btn-pause" title="Pause / resume simulation">⏸ Pause</button>
@@ -158,17 +244,54 @@
     <button id="btn-delete" title="Delete selected (Del)">Delete</button>
     <button id="btn-frame" title="Frame selected entity">Frame</button>
   </div>
+  <div class="sep"></div>
+  <div class="group" role="group" aria-label="Project">
+    <button id="btn-project-new" title="New project (blank or Sanctum template)">New</button>
+    <button id="btn-project-open" title="Open project JSON (Ctrl+O)">Open</button>
+    <button id="btn-project-save" title="Save project JSON (Ctrl+S)">Save</button>
+    <button id="btn-project-save-as" title="Save project under a new name">Save As</button>
+    <select id="recent-projects" aria-label="Recent projects"
+      title="Recent projects (stored locally in this browser)">
+      <option value="">Recent…</option></select>
+  </div>
+  <div class="sep"></div>
+  <div class="group" role="group" aria-label="Workspace panels">
+    <button id="btn-toggle-left" title="Toggle hierarchy / assets panel">◧ Left</button>
+    <button id="btn-toggle-bottom" title="Toggle bottom dock">⬒ Dock</button>
+    <button id="btn-toggle-right" title="Toggle inspector panel">◨ Right</button>
+    <button id="btn-layout-reset" title="Reset panel layout to defaults">Reset layout</button>
+    <button id="btn-shortcuts" title="Keyboard shortcuts (?)">? Keys</button>
+  </div>
   <span id="mode-badge">EDIT</span>
 </header>
 
 <aside class="side" id="left">
   <section>
     <h2>Scene hierarchy <span class="muted" id="hierarchy-count"></span></h2>
-    <input type="text" id="hierarchy-search" placeholder="Search entities…">
+    <input type="text" id="hierarchy-search" placeholder="Search entities…"
+      title="Filter hierarchy by name (ancestors stay visible)">
+    <div class="row" style="margin-bottom:6px">
+      <select id="hierarchy-filter" aria-label="Category filter"
+        title="Filter by entity category" style="flex:1">
+        <option value="all">All categories</option>
+        <option value="character">Characters</option>
+        <option value="agent">Agents</option>
+        <option value="architecture">Architecture</option>
+        <option value="nature">Nature</option>
+        <option value="energy">Energy</option>
+        <option value="spacecraft">Spacecraft</option>
+        <option value="group">Groups</option>
+        <option value="mesh">Meshes</option>
+      </select>
+      <button id="btn-expand-all" title="Expand all groups">Expand</button>
+      <button id="btn-collapse-all" title="Collapse all groups">Collapse</button>
+    </div>
     <div id="hierarchy"></div>
   </section>
   <section>
     <h2>Asset browser — procedural prefabs</h2>
+    <input type="text" id="asset-search" placeholder="Search assets…"
+      title="Filter prefabs by name" style="width:100%;margin-bottom:6px">
     <div id="prefabs"></div>
     <p class="muted small">Click to spawn at the camera focus. Prefabs are
       generated from the engine's procedural geometry — no external assets.</p>
@@ -177,18 +300,19 @@
       <input type="file" id="file-asset" accept=".json,application/json" hidden>
       <button id="btn-import-package">Import WorldKit / mesh…</button>
       <input type="file" id="file-package" hidden
-        accept=".json,.obj,.gltf,.glb,.png,.jpg,.jpeg,.wav">
+        accept=".json,.obj,.gltf,.glb,.png,.jpg,.jpeg,.webp,.wav">
       <select id="bundled-package" aria-label="Bundled WorldKit package"></select>
       <button id="btn-spawn-package">Spawn bundled package</button>
       <p class="muted small">WorldKit packages are validated (scripts rejected,
         dependencies resolved); OBJ/glTF/GLB static meshes spawn at focus;
-        PNG/JPEG/WAV are header-inspected (texture upload not yet — procedural
-        patterns remain the material model).</p>
+        PNG/JPEG/WebP import into the texture library (assigned to the
+        selected material's albedo); WAV is header-inspected.</p>
     </div>
     <div id="imported-assets" style="display:grid;gap:5px;margin-top:6px"></div>
   </section>
 </aside>
 
+<div class="splitter" id="splitter-left" title="Drag to resize panel"></div>
 <main id="viewport-wrap">
   <canvas id="gl"></canvas>
   <div class="overlay" id="perf">starting…</div>
@@ -200,6 +324,7 @@
     Ctrl+Z/Y undo/redo · Del delete · Ctrl+D duplicate
   </div>
 </main>
+<div class="splitter" id="splitter-right" title="Drag to resize panel"></div>
 
 <aside class="side" id="right">
   <details open>
@@ -208,6 +333,7 @@
       <div class="row"><label style="width:52px">Name</label>
         <input type="text" id="insp-name" style="flex:1"></div>
       <div class="muted small" id="insp-meta">Nothing selected.</div>
+      <div class="inspector-group">Transform</div>
       <div class="grid3"><label>Position</label>
         <input type="number" step="0.1" id="pos-x"><input type="number" step="0.1" id="pos-y">
         <input type="number" step="0.1" id="pos-z"></div>
@@ -218,6 +344,7 @@
       <div class="grid3"><label>Scale</label>
         <input type="number" step="0.1" min="0.01" id="scl-x"><input type="number" step="0.1" min="0.01" id="scl-y">
         <input type="number" step="0.1" min="0.01" id="scl-z"></div>
+      <div class="inspector-group">Rendering</div>
       <div class="row wrap">
         <label><input type="checkbox" id="insp-visible"> Visible</label>
         <label><input type="checkbox" id="insp-shadow"> Cast shadow</label>
@@ -230,20 +357,118 @@
     </div>
   </details>
 
+  <details open id="rig-editor">
+    <summary>Character rig editor</summary>
+    <div class="body">
+      <div class="muted small" id="rig-meta">Pick a character; proportion,
+        colour and accessory edits rebuild it live and are undoable.
+        Rigs serialize into the project JSON.</div>
+      <div class="row"><label style="width:52px">Figure</label>
+        <select id="rig-figure" style="flex:1"
+          title="Character whose rig is being edited"></select></div>
+      <div class="row"><label style="width:52px">Preset</label>
+        <select id="rig-preset" style="flex:1"
+          title="Apply one of the six rig presets"></select>
+        <button id="btn-rig-apply-preset">Apply</button></div>
+      <div class="field"><label>Style</label>
+        <select id="rig-style" title="Character style">
+          <option value="humanoid">Humanoid</option>
+          <option value="robot">Robot</option>
+          <option value="warden">Warden</option>
+        </select><span></span></div>
+      <div id="rig-sliders" style="display:grid;gap:7px"></div>
+      <div class="inspector-group">Colours</div>
+      <div id="rig-colors" style="display:grid;gap:7px"></div>
+      <div class="inspector-group">Accessories</div>
+      <div class="row wrap" id="rig-toggles"></div>
+      <div class="row wrap">
+        <button id="btn-rig-export" title="Download this rig as JSON">Export rig JSON</button>
+        <button id="btn-rig-import" title="Load a rig JSON onto the figure">Import rig…</button>
+        <input type="file" id="file-rig" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </details>
+
   <details open>
-    <summary>Material editor (cel)</summary>
+    <summary>Material workspace (PBR + cel)</summary>
     <div class="body" id="material-editor">
       <div class="muted small" id="mat-meta">Select an entity with a material.
-        Editing clones the material so shared materials are not mutated.</div>
+        Editing clones the material so shared materials are not mutated.
+        Every control updates the preview and the scene immediately.</div>
+      <canvas id="mat-preview" width="316" height="196"
+        style="width:100%;border:1px solid var(--line2);border-radius:8px;background:#0a0916"></canvas>
+      <div class="row wrap">
+        <label>Preview <select id="mat-preview-geometry">
+          <option value="sphere">Sphere</option>
+          <option value="cube">Cube</option>
+          <option value="plane">Plane</option>
+          <option value="selected">Selected geometry</option>
+        </select></label>
+        <label>Light <select id="mat-preview-lighting">
+          <option value="dusk">Dusk</option>
+          <option value="noon">Noon</option>
+          <option value="night">Night</option>
+          <option value="studio">Studio</option>
+        </select></label>
+        <label><input type="checkbox" id="mat-preview-spin" checked> Spin</label>
+      </div>
+      <div class="row">
+        <input type="text" id="mat-preset-search" placeholder="Search presets…"
+          style="flex:1">
+      </div>
+      <select id="mat-preset-list" size="5" style="width:100%"
+        aria-label="Material presets"></select>
+      <div class="row wrap">
+        <button id="btn-mat-apply-preset">Apply preset</button>
+        <button id="btn-mat-duplicate-preset">Duplicate preset</button>
+        <button id="btn-mat-duplicate">Duplicate material</button>
+      </div>
+      <div class="row wrap">
+        <button id="btn-mat-drag" draggable="true"
+          title="Drag onto the viewport to assign to the selected entity">⇪ Drag material to viewport</button>
+        <button id="btn-mat-export">Export material package</button>
+        <button id="btn-mat-import">Import material…</button>
+        <input type="file" id="file-material" accept=".json,application/json" hidden>
+      </div>
+      <div class="row"><label style="width:86px">Name</label>
+        <input type="text" id="mat-name" style="flex:1"></div>
+      <div class="field"><label>Surface style</label>
+        <select id="mat-surface-style">
+          <option value="plain">Plain</option><option value="stone">Stone</option>
+          <option value="metal">Metal</option><option value="crystal">Crystal</option>
+          <option value="terrain">Terrain</option><option value="foliage">Foliage</option>
+          <option value="energy">Energy</option>
+        </select><span></span></div>
+      <div class="field"><label>Alpha mode</label>
+        <select id="mat-alpha-mode">
+          <option value="opaque">Opaque</option>
+          <option value="transparent">Transparent</option>
+          <option value="mask">Alpha masked</option>
+        </select><span></span></div>
       <div class="field"><label>Base colour</label><input type="color" id="mat-base"><span></span></div>
+      <div class="field"><label>Secondary colour</label><input type="color" id="mat-secondary"><span></span></div>
       <div class="field"><label>Rim colour</label><input type="color" id="mat-rim-color"><span></span></div>
       <div class="field"><label>Emissive colour</label><input type="color" id="mat-emissive-color"><span></span></div>
+      <div class="field"><label>Shadow colour</label><input type="color" id="mat-shadow-color"><span></span></div>
+      <div class="field"><label>Outline colour</label><input type="color" id="mat-outline-color"><span></span></div>
       <div class="field"><label>Diffuse bands</label>
         <input type="range" id="mat-bands" min="0" max="8" step="1"><span id="mat-bands-v"></span></div>
+      <div class="field"><label>Roughness</label>
+        <input type="range" id="mat-roughness" min="0" max="1" step="0.01"><span id="mat-roughness-v"></span></div>
+      <div class="field"><label>Metalness</label>
+        <input type="range" id="mat-metalness" min="0" max="1" step="0.01"><span id="mat-metalness-v"></span></div>
+      <div class="field"><label>Reflection</label>
+        <input type="range" id="mat-reflection" min="0" max="1.5" step="0.01"><span id="mat-reflection-v"></span></div>
+      <div class="field"><label>Fresnel</label>
+        <input type="range" id="mat-fresnel" min="0" max="1.5" step="0.01"><span id="mat-fresnel-v"></span></div>
+      <div class="field"><label>Detail strength</label>
+        <input type="range" id="mat-detail" min="0" max="1.5" step="0.01"><span id="mat-detail-v"></span></div>
+      <div class="field"><label>Detail scale</label>
+        <input type="range" id="mat-detail-scale" min="0.1" max="4" step="0.05"><span id="mat-detail-scale-v"></span></div>
       <div class="field"><label>Rim strength</label>
         <input type="range" id="mat-rim" min="0" max="1.5" step="0.01"><span id="mat-rim-v"></span></div>
       <div class="field"><label>Emissive strength</label>
-        <input type="range" id="mat-emissive" min="0" max="2.5" step="0.01"><span id="mat-emissive-v"></span></div>
+        <input type="range" id="mat-emissive" min="0" max="3" step="0.01"><span id="mat-emissive-v"></span></div>
       <div class="field"><label>Emissive pulse</label>
         <input type="range" id="mat-pulse" min="0" max="1" step="0.01"><span id="mat-pulse-v"></span></div>
       <div class="field"><label>Pattern strength</label>
@@ -252,13 +477,118 @@
         <input type="range" id="mat-checker-scale" min="1" max="16" step="0.5"><span id="mat-checker-scale-v"></span></div>
       <div class="field"><label>Specular</label>
         <input type="range" id="mat-spec" min="0" max="1.5" step="0.01"><span id="mat-spec-v"></span></div>
+      <div class="field"><label>Shadow strength</label>
+        <input type="range" id="mat-shadow-strength" min="0" max="1" step="0.01"><span id="mat-shadow-strength-v"></span></div>
       <div class="field"><label>Opacity</label>
-        <input type="range" id="mat-opacity" min="0.05" max="1" step="0.01"><span id="mat-opacity-v"></span></div>
+        <input type="range" id="mat-opacity" min="0.02" max="1" step="0.01"><span id="mat-opacity-v"></span></div>
+      <div class="field"><label>Alpha cutoff</label>
+        <input type="range" id="mat-alpha-cutoff" min="0" max="1" step="0.01"><span id="mat-alpha-cutoff-v"></span></div>
+      <div class="field"><label>Parallax steps</label>
+        <input type="range" id="mat-parallax" min="0" max="24" step="1"><span id="mat-parallax-v"></span></div>
+      <div class="field"><label>Height scale</label>
+        <input type="range" id="mat-height-scale" min="0" max="0.12" step="0.002"><span id="mat-height-scale-v"></span></div>
       <div class="row wrap">
         <label><input type="checkbox" id="mat-outline"> Silhouette outline</label>
+        <label><input type="checkbox" id="mat-double-sided"> Double-sided</label>
       </div>
       <div class="field"><label>Outline width</label>
         <input type="range" id="mat-outline-width" min="0" max="0.08" step="0.002"><span id="mat-outline-width-v"></span></div>
+      <div class="field"><label>Outline pixels</label>
+        <input type="range" id="mat-outline-pixels" min="0" max="4" step="0.1"><span id="mat-outline-pixels-v"></span></div>
+      <h2 style="margin-top:8px">UV transform</h2>
+      <div class="grid3"><label>Repeat</label>
+        <input type="number" id="mat-uv-repeat-x" step="0.1" min="0.01">
+        <input type="number" id="mat-uv-repeat-y" step="0.1" min="0.01"><span></span></div>
+      <div class="grid3"><label>Offset</label>
+        <input type="number" id="mat-uv-offset-x" step="0.05">
+        <input type="number" id="mat-uv-offset-y" step="0.05"><span></span></div>
+      <div class="field"><label>Rotation°</label>
+        <input type="range" id="mat-uv-rotation" min="-180" max="180" step="1">
+        <span id="mat-uv-rotation-v"></span></div>
+      <h2 style="margin-top:8px">Texture channels</h2>
+      <p class="muted small">Drop PNG/JPEG/WebP files onto a channel, or use
+        Upload. Async loads show a placeholder until decoded.</p>
+      <div id="mat-map-slots" style="display:grid;gap:6px"></div>
+      <input type="file" id="file-texture" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
+      <h2 style="margin-top:8px">Sampling (selected channel)</h2>
+      <div class="field"><label>Filter</label>
+        <select id="mat-sample-filter">
+          <option value="nearest">Nearest</option>
+          <option value="linear">Linear</option>
+          <option value="nearest-mipmap-nearest">Nearest mip nearest</option>
+          <option value="linear-mipmap-nearest">Linear mip nearest</option>
+          <option value="nearest-mipmap-linear">Nearest mip linear</option>
+          <option value="linear-mipmap-linear">Linear mip linear (trilinear)</option>
+        </select><span></span></div>
+      <div class="field"><label>Wrap S / T</label>
+        <span class="row">
+          <select id="mat-sample-wrap-s">
+            <option value="repeat">Repeat</option>
+            <option value="mirrored-repeat">Mirrored</option>
+            <option value="clamp">Clamp</option>
+          </select>
+          <select id="mat-sample-wrap-t">
+            <option value="repeat">Repeat</option>
+            <option value="mirrored-repeat">Mirrored</option>
+            <option value="clamp">Clamp</option>
+          </select>
+        </span><span></span></div>
+      <div class="field"><label>Colour space</label>
+        <select id="mat-sample-colorspace">
+          <option value="srgb">sRGB</option>
+          <option value="linear">Linear</option>
+        </select><span></span></div>
+      <div class="field"><label>Anisotropy</label>
+        <input type="range" id="mat-sample-aniso" min="1" max="16" step="1">
+        <span id="mat-sample-aniso-v"></span></div>
+      <label><input type="checkbox" id="mat-sample-mipmaps" checked>
+        Generate mipmaps</label>
+      <h2 style="margin-top:8px">Procedural texture editor</h2>
+      <div class="row"><img id="proc-preview" alt="Procedural texture preview"
+        width="72" height="72" style="border:1px solid var(--line2);border-radius:6px">
+        <div style="flex:1;display:grid;gap:5px">
+          <select id="proc-kind" aria-label="Procedural texture kind"></select>
+          <div class="row">
+            <select id="proc-channel" aria-label="Procedural channel"></select>
+            <select id="proc-size" aria-label="Procedural size">
+              <option value="128">128px</option>
+              <option value="256" selected>256px</option>
+              <option value="512">512px</option>
+              <option value="1024">1024px</option>
+            </select>
+          </div>
+        </div></div>
+      <div class="field"><label>Seed</label>
+        <input type="number" id="proc-seed" value="7" step="1"><span></span></div>
+      <div class="field"><label>Scale</label>
+        <input type="range" id="proc-scale" min="0.25" max="4" step="0.05" value="1">
+        <span id="proc-scale-v">1.00</span></div>
+      <div class="field"><label>Contrast</label>
+        <input type="range" id="proc-contrast" min="0.2" max="2.5" step="0.05" value="1">
+        <span id="proc-contrast-v">1.00</span></div>
+      <div class="field"><label>Detail</label>
+        <input type="range" id="proc-detail" min="0" max="1" step="0.05" value="0.6">
+        <span id="proc-detail-v">0.60</span></div>
+      <div class="row wrap">
+        <button id="btn-proc-assign">Assign to selected channel</button>
+        <button id="btn-proc-export">Export PNG</button>
+      </div>
+      <h2 style="margin-top:8px">Texture library &amp; memory</h2>
+      <div class="row wrap">
+        <button id="btn-texture-import">Import textures…</button>
+        <input type="file" id="file-texture-library" multiple hidden
+          accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
+        <label>Budget <select id="texture-budget">
+          <option value="33554432">32 MiB</option>
+          <option value="67108864">64 MiB</option>
+          <option value="134217728" selected>128 MiB</option>
+          <option value="268435456">256 MiB</option>
+          <option value="536870912">512 MiB</option>
+        </select></label>
+        <button id="btn-texture-evict">Evict unused</button>
+      </div>
+      <div class="muted small" id="texture-diagnostics">—</div>
+      <div id="texture-library" style="display:grid;gap:5px"></div>
     </div>
   </details>
 
@@ -370,14 +700,16 @@
         <input type="text" id="project-name" value="Ascendant Sanctum" style="flex:1"></div>
       <div class="row wrap">
         <button id="btn-save" class="primary">Save project JSON</button>
+        <button id="btn-save-as">Save As…</button>
         <button id="btn-open">Open project…</button>
         <input type="file" id="file-project" accept=".json,application/json" hidden>
         <button id="btn-export-scene">Export scene JSON</button>
         <button id="btn-new">New blank scene</button>
       </div>
       <div class="muted small" id="project-meta">Schema
-        trigame-ascendant-project v1 — validated on open, errors reported
-        in the console.</div>
+        trigame-ascendant-project v1 — validated on open; errors surface
+        in the Problems dock. Saves register in Recent (browser-local).</div>
+      <div id="recent-list" style="display:grid;gap:5px"></div>
       <div class="row wrap">
         <button disabled title="Planned for a later wave">Export playable build (planned)</button>
         <button id="btn-import-package-2">Import glTF/GLB / WorldKit…</button>
@@ -397,29 +729,90 @@
   </details>
 </aside>
 
+<div class="splitter" id="splitter-bottom" title="Drag to resize dock"></div>
 <footer id="bottom">
-  <div id="console-pane">
+  <div id="dock-tabs" role="tablist" aria-label="Bottom dock">
+    <button data-dock-tab="console" class="active" role="tab"
+      title="Developer console">Console</button>
+    <button data-dock-tab="animation" role="tab"
+      title="Animation timeline">Animation</button>
+    <button data-dock-tab="telemetry" role="tab"
+      title="Performance telemetry">Telemetry</button>
+    <button data-dock-tab="problems" role="tab"
+      title="Errors and validation problems">Problems
+      <span id="problems-count"></span></button>
+  </div>
+  <div class="dock-pane active" id="console-pane">
     <div class="pane-title">Developer console — try: help · list · select core · spawn tower · stats</div>
     <div id="console-log"></div>
     <input type="text" id="console-input" placeholder="command…" autocomplete="off">
   </div>
-  <div id="anim-pane">
-    <div class="pane-title">Animation preview — procedural gait clip</div>
+  <div class="dock-pane" id="anim-pane">
+    <div class="pane-title">Animation timeline — character clips &amp; imported glTF clips</div>
     <div class="row wrap">
       <label>Figure <select id="anim-figure"></select></label>
-      <button id="btn-anim-play">▶ Preview</button>
-      <label>Gait speed <input type="range" id="anim-speed" min="0.1" max="3" step="0.05"
-        value="1" style="width:110px"> <span id="anim-speed-v">1.00×</span></label>
+      <label>Clip <select id="anim-clip"
+        title="Procedural character clip or imported glTF clip"></select></label>
+      <button id="btn-anim-play" title="Play / pause the timeline">▶ Play</button>
+      <button id="btn-anim-stop" title="Stop and return to clip start">⏹</button>
+      <label><input type="checkbox" id="anim-loop" checked
+        title="Loop the clip"> Loop</label>
+      <label>Speed <input type="range" id="anim-speed" min="0.1" max="3" step="0.05"
+        value="1" style="width:110px"
+        title="Timeline speed (also the figure gait speed in play mode)">
+        <span id="anim-speed-v">1.00×</span></label>
+      <span id="anim-time-v" class="muted">0:00.00 / 0:01.00</span>
     </div>
-    <div class="row" style="margin-top:6px">
+    <canvas id="anim-ruler" width="900" height="18"
+      title="Timeline ruler — click to scrub"></canvas>
+    <div class="row">
       <label>Timeline</label>
-      <input type="range" id="anim-scrub" min="0" max="1" step="0.001" value="0" style="flex:1">
+      <input type="range" id="anim-scrub" min="0" max="1" step="0.001" value="0"
+        style="flex:1" title="Scrub the clip">
       <span id="anim-phase-v">phase 0.00</span>
     </div>
-    <div class="muted small" id="anim-meta">Scrub the clip or press Preview.
-      Gait speed is stored on the figure and used by play mode.</div>
+    <div class="muted small" id="anim-meta">Scrub or play the clip.
+      Character clips pose the selected figure with foot IK; glTF clips
+      drive the imported instance. Speed is stored on the figure.</div>
+  </div>
+  <div class="dock-pane" id="telemetry-pane">
+    <div class="pane-title">Performance telemetry — measured, this device</div>
+    <div id="telemetry-grid"></div>
+    <canvas id="frame-spark" width="900" height="44"
+      title="Frame time history (gold line = 30 fps budget)"></canvas>
+    <div class="muted small">Frame times are wall-clock on this machine;
+      headless verification uses SwiftShader software GL, which is not
+      GPU evidence.</div>
+  </div>
+  <div class="dock-pane" id="problems-pane">
+    <div class="row">
+      <span class="pane-title" style="flex:1">Problems — errors surface here, not only in the console</span>
+      <button id="btn-problems-clear">Clear</button>
+    </div>
+    <div id="problems-list"><div class="muted">No problems reported.</div></div>
   </div>
 </footer>
+<div id="status-bar">
+  <span id="status-mode">EDIT</span>
+  <span id="status-selection">No selection</span>
+  <span id="status-project">Ascendant Sanctum</span>
+  <span id="status-dirty"></span>
+  <span class="grow"></span>
+  <span id="status-telemetry"></span>
+  <button id="status-problems" title="Open the Problems dock">Problems: 0</button>
+</div>
+<div id="context-menu" hidden role="menu"></div>
+<div id="shortcuts-dialog" hidden role="dialog" aria-label="Keyboard shortcuts">
+  <div id="shortcuts-card">
+    <div class="row"><h2 style="flex:1;margin:0">Keyboard shortcuts</h2>
+      <button id="btn-shortcuts-close">Close (Esc)</button></div>
+    <table id="shortcuts-table"></table>
+    <p class="muted small">Viewport: drag empty space / right-drag orbits ·
+      wheel zooms · click selects · drag a gizmo handle or the selected
+      entity to transform · right-click opens the context menu.</p>
+  </div>
+</div>
+<div id="toasts" aria-live="polite"></div>
 
 <script type="module" src="./engine/studio.js"></script>
 </body>

@@ -9,12 +9,28 @@ import {
   mFromTRS, mTransformPoint,
 } from './math.js';
 import * as geo from './geometry.js';
-import { World, material } from './scene.js';
+import { World, material, serializeMaterial, ALPHA_MODES } from './scene.js';
+import { TEXTURE_SLOTS, validateTextureRef, serializeTextureRef }
+  from './textures.js';
+import {
+  buildCharacter, characterRigPreset, buildSkinnedCharacterGeometry,
+  attachCharacterController, getCharacterController, walkPose, runPose,
+  idlePose, blendPoses, applyFootPlacement, JOINT_NAMES, jointEntityName,
+} from './characters.js';
 
 export const PROJECT_SCHEMA = 'trigame-ascendant-project';
 export const PROJECT_VERSION = 1;
 export const GEOMETRY_KINDS = ['box', 'sphere', 'cylinder', 'cone', 'octahedron',
-  'torus', 'prism', 'terrain', 'tower'];
+  'torus', 'prism', 'terrain', 'tower',
+  // Wave 1 (v0.3) detailed architecture / environment generators. They are
+  // serializable geometry kinds; exposing them as Studio prefabs is a
+  // later-wave interface decision, not a data-model change.
+  'beveled-box', 'column', 'arch-frame', 'buttress', 'panel', 'dais',
+  'roof', 'crystal-cluster', 'canopy', 'rock', 'mountain-ring', 'banner',
+  'obelisk',
+  // Wave 3 (v0.3) generated skinned character mesh (bind pose; live skin
+  // matrices are runtime state, not project data).
+  'skinned-character'];
 
 // ---------------------------------------------------------------- history
 /** Command stack. A command is { label, undo(), redo() }; execute() runs
@@ -264,6 +280,21 @@ export function geometryForKind(kind) {
       prism: () => geo.prism(1, 1, 1),
       terrain: () => geo.terrain(110, 56, 11, 3.4),
       tower: () => geo.recursiveTower(6, 2.6, 1.35, 5),
+      'beveled-box': () => geo.beveledBox(),
+      column: () => geo.column(),
+      'arch-frame': () => geo.archFrame(),
+      buttress: () => geo.buttress(),
+      panel: () => geo.panel(),
+      dais: () => geo.dais(),
+      roof: () => geo.roof(),
+      'crystal-cluster': () => geo.crystalCluster(),
+      canopy: () => geo.canopy(),
+      rock: () => geo.rock(),
+      'mountain-ring': () => geo.mountainRing(),
+      banner: () => geo.banner(),
+      obelisk: () => geo.obelisk(),
+      'skinned-character': () => buildSkinnedCharacterGeometry(
+        characterRigPreset('guard')),
     };
     if (!makers[kind]) return null;
     const geometry = makers[kind]();
@@ -304,7 +335,8 @@ export const PREFABS = [
   { id: 'prism', label: 'Prism', description: 'Roof / wedge primitive' },
   { id: 'tower', label: 'Recursive tower', description: 'Procedural monumental tower' },
   { id: 'tree', label: 'Tree', description: 'Trunk + cel canopy' },
-  { id: 'figure', label: 'Figure', description: 'Animated biomechanical figure (FK limbs)' },
+  { id: 'figure', label: 'Character', description: 'Articulated character (skeleton, locomotion, foot IK)' },
+  { id: 'robot', label: 'Robot character', description: 'Robotic character (skeleton, locomotion, foot IK)' },
   { id: 'ship-pad', label: 'Landing pad', description: 'Platform disc + gold ring' },
   { id: 'crystal', label: 'Resource crystal', description: 'Emissive octahedron cluster' },
   { id: 'pylon', label: 'Pylon', description: 'Emissive energy pylon' },
@@ -349,10 +381,22 @@ export function spawnPrefab(world, kind, position = [0, 0, 0]) {
     add(root, 'trunk', 'cylinder', PREFAB_MATERIALS.dark(), [0, 0.7, 0], [0.36, 1.4, 0.36]);
     add(root, 'canopy', 'cone', PREFAB_MATERIALS.foliage(), [0, 2.3, 0], [1.9, 2.8, 1.9]);
     add(root, 'canopy-top', 'cone', PREFAB_MATERIALS.foliage(), [0, 3.4, 0], [1.2, 1.9, 1.2]);
-  } else if (kind === 'figure') {
-    root.position[1] += 0.5;
-    root.components.figure = { phase: (n % 10) / 10, gaitSpeed: 1, baseY: root.position[1] };
-    buildFigureParts(world, root);
+  } else if (kind === 'figure' || kind === 'robot') {
+    // Wave 3 character prefab: full skeletal rig + animation state
+    // machine. The placeholder root is replaced by the character root.
+    world.entities.delete(root.id);
+    if (root.parent) {
+      const i = root.parent.children.indexOf(root);
+      if (i >= 0) root.parent.children.splice(i, 1);
+    }
+    const controller = buildCharacter(world, {
+      name: `${kind}-${n}`,
+      rig: characterRigPreset(kind === 'robot' ? 'robot' : 'guard'),
+      position: [...position], phase: (n % 10) / 10,
+      role: kind === 'robot' ? 'robot' : 'guard',
+    });
+    controller.root.components.prefab = kind;
+    return controller.root;
   } else if (kind === 'ship-pad') {
     add(root, 'pad-disc', 'cylinder', PREFAB_MATERIALS.dark(), [0, 0.18, 0], [6.4, 0.36, 6.4]);
     add(root, 'pad-ring', 'torus', PREFAB_MATERIALS.gold(), [0, 0.4, 0], [6, 6, 6]);
@@ -411,14 +455,27 @@ export function buildFigureParts(world, root) {
 /** Find figure joints by name under a figure root. */
 export function figureJoints(root) {
   const joints = {};
+  const map = { 'shoulder-L': 'shoulderL', 'shoulder-R': 'shoulderR',
+    'elbow-L': 'elbowL', 'elbow-R': 'elbowR', 'hip-L': 'hipL', 'hip-R': 'hipR',
+    'knee-L': 'kneeL', 'knee-R': 'kneeR', head: 'head', torso: 'torso' };
+  for (const name of JOINT_NAMES) map[jointEntityName(name)] = name;
   const walk = (entity) => {
-    const map = { 'shoulder-L': 'shoulderL', 'shoulder-R': 'shoulderR',
-      'elbow-L': 'elbowL', 'elbow-R': 'elbowR', 'hip-L': 'hipL', 'hip-R': 'hipR',
-      'knee-L': 'kneeL', 'knee-R': 'kneeR', head: 'head', torso: 'torso' };
-    if (map[entity.name]) joints[map[entity.name]] = entity;
+    if (map[entity.name] && !joints[map[entity.name]]) {
+      joints[map[entity.name]] = entity;
+    }
     entity.children.forEach(walk);
   };
   walk(root);
+  // Legacy aliases used by older tooling/tests.
+  if (joints.upperArmL) joints.shoulderL = joints.upperArmL;
+  if (joints.upperArmR) joints.shoulderR = joints.upperArmR;
+  if (joints.forearmL) joints.elbowL = joints.forearmL;
+  if (joints.forearmR) joints.elbowR = joints.forearmR;
+  if (joints.thighL) joints.hipL = joints.thighL;
+  if (joints.thighR) joints.hipR = joints.thighR;
+  if (joints.shinL) joints.kneeL = joints.shinL;
+  if (joints.shinR) joints.kneeR = joints.shinR;
+  if (joints.chest) joints.torso = joints.chest;
   return joints;
 }
 /** Procedural gait pose at phase 0..1 — joint angles (radians) + bob. */
@@ -436,6 +493,22 @@ export function gaitPose(phase) {
   };
 }
 export function applyGait(root, phase) {
+  const controller = getCharacterController(root) ||
+    attachCharacterController(root);
+  if (controller) {
+    // Animation preview: phase drives a walk pose with foot IK; the
+    // figure's gaitSpeed scales stride/lift like locomotion speed.
+    const speed = 1.6 * (root.components?.figure?.gaitSpeed ?? 1);
+    const pose = speed < 0.2
+      ? idlePose(phase * 4, controller.rig)
+      : blendPoses(walkPose(phase, controller.rig),
+          runPose(phase, controller.rig),
+          clamp((speed - 2.3) / 1.6, 0, 1));
+    applyFootPlacement(controller.rig, pose, { speed, phase });
+    controller.baseY = root.components?.figure?.baseY ?? controller.baseY;
+    controller.applyPose(pose);
+    return gaitPose(phase);
+  }
   const pose = gaitPose(phase);
   const j = figureJoints(root);
   const set = (joint, axis, angle) => {
@@ -495,6 +568,11 @@ function sanitizeComponents(components = {}) {
     if (key === 'figure' && value && typeof value === 'object') {
       out.figure = { phase: value.phase ?? 0, gaitSpeed: value.gaitSpeed ?? 1,
         baseY: value.baseY ?? 0 };
+      if (value.rig && typeof value.rig === 'object') {
+        out.figure.rig = JSON.parse(JSON.stringify(value.rig));
+      }
+      if (typeof value.role === 'string') out.figure.role = value.role;
+      if (value.agentDriven) out.figure.agentDriven = true;
     } else if (key === 'agent' && value && typeof value === 'object') {
       out.agent = { speed: value.speed ?? 1.5, state: value.state ?? 'seek' };
     } else if (typeof value === 'boolean' || typeof value === 'string' ||
@@ -515,11 +593,7 @@ export function serializeEntity(entity) {
     instanced: !!entity.instanced,
     castShadow: entity.castShadow !== false,
     geometry: entity.geometry ? geometryKind(entity.geometry) : null,
-    material: entity.material ? { ...entity.material,
-      baseColor: [...entity.material.baseColor],
-      rimColor: [...entity.material.rimColor],
-      emissiveColor: [...entity.material.emissiveColor],
-      outlineColor: [...entity.material.outlineColor] } : null,
+    material: entity.material ? serializeMaterial(entity.material) : null,
     components: sanitizeComponents(entity.components),
     children: entity.children.map(serializeEntity),
   };
@@ -575,9 +649,9 @@ export function restoreEntity(world, removed) {
 }
 
 export const DEFAULT_ENVIRONMENT = {
-  lightAzimuth: 53, lightElevation: 58,
-  fogColor: [0.05, 0.045, 0.10], fogDensity: 0.011,
-  exposure: 1.22, outlines: true, shadows: true, bloom: true,
+  lightAzimuth: 53, lightElevation: 46,
+  fogColor: [0.27, 0.23, 0.39], fogDensity: 0.0092,
+  exposure: 1.10, outlines: true, shadows: true, bloom: true,
 };
 export function lightDirection(environment) {
   const az = environment.lightAzimuth * RAD, el = environment.lightElevation * RAD;
@@ -608,7 +682,7 @@ export function defaultGameplay() {
   };
 }
 export function serializeProject({ name = 'Ascendant Sanctum', world, environment,
-    gameplay }) {
+    gameplay, textures }) {
   return {
     schema: PROJECT_SCHEMA,
     version: PROJECT_VERSION,
@@ -620,6 +694,11 @@ export function serializeProject({ name = 'Ascendant Sanctum', world, environmen
     factions: gameplay?.factions || [],
     resources: gameplay?.resources || [],
     assets: gameplay?.assets || [],
+    // Wave 2: project texture library (embedded/external/procedural
+    // descriptors). Optional in older projects; materials also carry
+    // their own map descriptors, so scenes survive without the library.
+    textures: (textures || gameplay?.textures || [])
+      .map((ref) => serializeTextureRef(ref)).filter(Boolean),
   };
 }
 const isVec = (v, n) => Array.isArray(v) && v.length === n &&
@@ -651,10 +730,55 @@ export function validateProject(project) {
       if (typeof m !== 'object') errors.push(`${path} (${entity.name}): material must be an object or null`);
       else {
         if (m.baseColor !== undefined && !isColor(m.baseColor)) errors.push(`${path} (${entity.name}): material.baseColor invalid`);
+        if (m.secondaryColor !== undefined && !isColor(m.secondaryColor)) {
+          errors.push(`${path} (${entity.name}): material.secondaryColor invalid`);
+        }
         for (const field of ['ambient', 'diffuseBands', 'rimStrength', 'emissiveStrength',
-          'checkerStrength', 'opacity']) {
+          'checkerStrength', 'opacity', 'detailStrength', 'detailScale',
+          'roughness', 'metalness', 'reflectionStrength', 'fresnelStrength',
+          'emissivePattern', 'outlinePixels', 'alphaCutoff', 'shadowStrength',
+          'heightScale', 'parallaxSteps']) {
           if (m[field] !== undefined && typeof m[field] !== 'number') {
             errors.push(`${path} (${entity.name}): material.${field} must be a number`);
+          }
+        }
+        if (m.alphaMode !== undefined && !ALPHA_MODES.includes(m.alphaMode)) {
+          errors.push(`${path} (${entity.name}): material.alphaMode must be one of ${ALPHA_MODES.join(', ')}`);
+        }
+        if (m.shadowColor !== undefined && !isColor(m.shadowColor)) {
+          errors.push(`${path} (${entity.name}): material.shadowColor invalid`);
+        }
+        if (m.maps !== undefined) {
+          if (typeof m.maps !== 'object' || m.maps === null) {
+            errors.push(`${path} (${entity.name}): material.maps must be an object`);
+          } else {
+            for (const slot of TEXTURE_SLOTS) {
+              errors.push(...validateTextureRef(m.maps[slot],
+                `${path} (${entity.name}): material.maps.${slot}`));
+            }
+          }
+        }
+        if (m.mapStrengths !== undefined) {
+          if (typeof m.mapStrengths !== 'object' || m.mapStrengths === null) {
+            errors.push(`${path} (${entity.name}): material.mapStrengths must be an object`);
+          } else {
+            for (const slot of TEXTURE_SLOTS) {
+              const value = m.mapStrengths[slot];
+              if (value !== undefined && typeof value !== 'number') {
+                errors.push(`${path} (${entity.name}): material.mapStrengths.${slot} must be a number`);
+              }
+            }
+          }
+        }
+        if (m.uvTransform !== undefined) {
+          const t = m.uvTransform;
+          const pair = (v) => Array.isArray(v) && v.length === 2 &&
+            v.every((x) => typeof x === 'number' && Number.isFinite(x));
+          if (typeof t !== 'object' || t === null ||
+              (t.offset !== undefined && !pair(t.offset)) ||
+              (t.repeat !== undefined && !pair(t.repeat)) ||
+              (t.rotation !== undefined && typeof t.rotation !== 'number')) {
+            errors.push(`${path} (${entity.name}): material.uvTransform invalid`);
           }
         }
       }
@@ -677,7 +801,7 @@ export function validateProject(project) {
       if (env.fogDensity !== undefined && typeof env.fogDensity !== 'number') errors.push('environment.fogDensity must be a number');
     }
   }
-  for (const key of ['triggers', 'objectives', 'factions', 'resources', 'assets']) {
+  for (const key of ['triggers', 'objectives', 'factions', 'resources', 'assets', 'textures']) {
     if (project[key] !== undefined && !Array.isArray(project[key])) {
       errors.push(`${key} must be an array`);
     }
@@ -691,6 +815,9 @@ export function validateProject(project) {
   });
   (project.objectives || []).forEach((objective, i) => {
     if (!objective.name) errors.push(`objectives[${i}]: name required`);
+  });
+  (project.textures || []).forEach((ref, i) => {
+    errors.push(...validateTextureRef(ref, `textures[${i}]`));
   });
   return errors;
 }

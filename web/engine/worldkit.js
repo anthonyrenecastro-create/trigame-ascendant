@@ -11,16 +11,27 @@
 // triangleCount, __id } — Wavefront OBJ, glTF 2.0 / GLB, and header
 // inspectors for PNG / JPEG / WAV.
 //
-// Importer limits (deliberate, minimal-static scope):
-//   - glTF/GLB: static triangle meshes only. No skinning, no animation,
-//     no textures/samplers, no morph targets, no sparse accessors, no
-//     Draco/meshopt compression, no non-triangle primitive modes.
-//     Materials map pbrMetallicRoughness baseColorFactor/emissiveFactor
-//     onto cel material fields; texture references are ignored.
+// Importer limits (deliberate scope):
+//   - glTF/GLB: triangle meshes with full PBR material textures
+//     (base color, normal, metallic-roughness, emissive, occlusion),
+//     samplers, alpha modes and KHR_texture_transform; skeletal skins
+//     (JOINTS_0/WEIGHTS_0, inverse bind matrices) and animation clips
+//     (TRS channels, LINEAR/STEP/CUBICSPLINE) imported for GPU vertex
+//     skinning + playback (characters.js). No morph targets (weight
+//     channels are parsed and warned, not played), no sparse accessors,
+//     no Draco/meshopt compression, no non-triangle primitive modes.
+//     Unsupported extensions are reported in `warnings`, never silently
+//     discarded.
 //   - OBJ: v/vt/vn + polygonal faces. Materials/groups are ignored.
-//   - PNG/JPEG/WAV inspectors read headers only; they do not decode.
+//   - PNG/JPEG/WebP/WAV inspectors read headers; pixel decoding happens
+//     in the browser texture layer (textures.js).
 
-import { material } from './scene.js';
+import { material, serializeMaterial, ALPHA_MODES } from './scene.js';
+import {
+  TEXTURE_SLOTS, validateTextureRef, serializeTextureRef,
+  normalizeTextureRef, bytesToDataUrl, inspectImageHeader,
+} from './textures.js';
+import { materialPresetById, createMaterialPreset } from './materials.js';
 import { geometryForKind, spawnPrefab } from './studio-core.js';
 
 export const PACKAGE_SCHEMA = 'trigame-ascendant-package';
@@ -67,7 +78,10 @@ const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?(?:\+
 const DEP_VERSION_PATTERN = /^(?:\^|~|>=|<=|>|<|=)?\s*\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const FORBIDDEN_KEYS = new Set(['script', 'scripts', 'code', 'eval', 'function']);
 const CONTENTS_KEYS = new Set(['geometry', 'materials', 'material', 'behavior',
-  'gameplay', 'dialogue', 'mission', 'faction', 'audio']);
+  'gameplay', 'dialogue', 'mission', 'faction', 'audio',
+  // Wave 2 material system: texture assets, shader configuration and
+  // material dependencies travel with the package.
+  'textures', 'shader', 'materialDependencies', 'materialPreset']);
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isVec3 = (v) => Array.isArray(v) && v.length === 3 &&
@@ -159,17 +173,67 @@ function validateMaterialOpts(opts, path, errors) {
     errors.push(`${path} must be a material options object`);
     return;
   }
-  for (const field of ['baseColor', 'rimColor', 'emissiveColor', 'outlineColor']) {
+  for (const field of ['baseColor', 'secondaryColor', 'rimColor',
+      'emissiveColor', 'outlineColor', 'shadowColor']) {
     if (opts[field] !== undefined && !isVec3(opts[field])) {
       errors.push(`${path}.${field} must be [r, g, b] numbers`);
     }
   }
   for (const field of ['ambient', 'diffuseBands', 'specularStrength', 'specularPower',
     'rimStrength', 'emissiveStrength', 'emissivePulse', 'checkerStrength',
-    'checkerScale', 'opacity', 'outlineWidth']) {
+    'checkerScale', 'opacity', 'outlineWidth', 'detailStrength', 'detailScale',
+    'roughness', 'metalness', 'reflectionStrength', 'fresnelStrength',
+    'emissivePattern', 'outlinePixels', 'alphaCutoff', 'shadowStrength',
+    'heightScale', 'parallaxSteps']) {
     if (opts[field] !== undefined &&
         (typeof opts[field] !== 'number' || !Number.isFinite(opts[field]))) {
       errors.push(`${path}.${field} must be a finite number`);
+    }
+  }
+  if (opts.surfaceStyle !== undefined &&
+      !['plain', 'stone', 'metal', 'crystal', 'terrain', 'foliage', 'energy']
+        .includes(opts.surfaceStyle)) {
+    errors.push(`${path}.surfaceStyle "${opts.surfaceStyle}" is not a known surface style`);
+  }
+  if (opts.alphaMode !== undefined && !ALPHA_MODES.includes(opts.alphaMode)) {
+    errors.push(`${path}.alphaMode must be one of ${ALPHA_MODES.join(', ')}`);
+  }
+  if (opts.preset !== undefined &&
+      (typeof opts.preset !== 'string' || !materialPresetById(opts.preset))) {
+    errors.push(`${path}.preset "${opts.preset}" is not a known material preset`);
+  }
+  if (opts.maps !== undefined) {
+    if (!isPlainObject(opts.maps)) {
+      errors.push(`${path}.maps must be an object mapping channel to texture`);
+    } else {
+      for (const slot of TEXTURE_SLOTS) {
+        errors.push(...validateTextureRef(opts.maps[slot], `${path}.maps.${slot}`));
+      }
+      for (const key of Object.keys(opts.maps)) {
+        if (!TEXTURE_SLOTS.includes(key)) {
+          errors.push(`${path}.maps.${key} is not a texture channel (${TEXTURE_SLOTS.join(', ')})`);
+        }
+      }
+    }
+  }
+  if (opts.uvTransform !== undefined && !isPlainObject(opts.uvTransform)) {
+    errors.push(`${path}.uvTransform must be an object { offset, repeat, rotation }`);
+  }
+}
+
+function validateTextureAssets(textures, errors) {
+  if (!isPlainObject(textures)) {
+    errors.push('contents.textures must be an object mapping names to texture descriptors');
+    return;
+  }
+  for (const [name, ref] of Object.entries(textures)) {
+    errors.push(...validateTextureRef(ref, `contents.textures.${name}`));
+    if (isPlainObject(ref) && ref.licensing !== undefined) {
+      if (!isPlainObject(ref.licensing) ||
+          !isNonEmptyString(ref.licensing.license) ||
+          !isNonEmptyString(ref.licensing.provenance)) {
+        errors.push(`contents.textures.${name}.licensing must be { license, provenance }`);
+      }
     }
   }
 }
@@ -258,6 +322,39 @@ export function validateManifest(manifest) {
       }
       if (contents.material !== undefined) {
         validateMaterialOpts(contents.material, 'contents.material', errors);
+      }
+      if (contents.textures !== undefined) {
+        validateTextureAssets(contents.textures, errors);
+      }
+      if (contents.shader !== undefined) {
+        if (!isPlainObject(contents.shader)) {
+          errors.push('contents.shader must be a shader configuration object');
+        } else {
+          const shader = contents.shader;
+          if (shader.surfaceStyle !== undefined &&
+              !['plain', 'stone', 'metal', 'crystal', 'terrain', 'foliage', 'energy']
+                .includes(shader.surfaceStyle)) {
+            errors.push(`contents.shader.surfaceStyle "${shader.surfaceStyle}" is not known`);
+          }
+          for (const field of ['parallaxSteps', 'heightScale', 'diffuseBands']) {
+            if (shader[field] !== undefined &&
+                (typeof shader[field] !== 'number' || !Number.isFinite(shader[field]))) {
+              errors.push(`contents.shader.${field} must be a finite number`);
+            }
+          }
+        }
+      }
+      if (contents.materialDependencies !== undefined) {
+        if (!Array.isArray(contents.materialDependencies) ||
+            contents.materialDependencies.some((dep) =>
+              !isPlainObject(dep) || !isNonEmptyString(dep.id))) {
+          errors.push('contents.materialDependencies must be an array of { id, version? }');
+        }
+      }
+      if (contents.materialPreset !== undefined &&
+          (typeof contents.materialPreset !== 'string' ||
+           !materialPresetById(contents.materialPreset))) {
+        errors.push(`contents.materialPreset "${contents.materialPreset}" is not a known material preset`);
       }
       for (const key of ['behavior', 'gameplay', 'dialogue', 'mission', 'faction', 'audio']) {
         const value = contents[key];
@@ -640,26 +737,167 @@ function readAccessor(json, bufferBytes, accessorIndex) {
   return out;
 }
 
-function gltfMaterial(definition, index) {
+const GLTF_SUPPORTED_EXTENSIONS = new Set([
+  'KHR_texture_transform', 'KHR_materials_emissive_strength',
+  'KHR_materials_specular',
+]);
+const GLTF_MAG_FILTERS = { 9728: 'nearest', 9729: 'linear' };
+const GLTF_MIN_FILTERS = {
+  9728: 'nearest', 9729: 'linear',
+  9984: 'nearest-mipmap-nearest', 9985: 'linear-mipmap-nearest',
+  9986: 'nearest-mipmap-linear', 9987: 'linear-mipmap-linear',
+};
+const GLTF_WRAPS = {
+  33071: 'clamp', 33648: 'mirrored-repeat', 10497: 'repeat',
+};
+
+function gltfImageDescriptor(json, bufferBytes, textureIndex, slot, warnings) {
+  const texture = (json.textures || [])[textureIndex];
+  if (!texture) {
+    warnings.push(`glTF texture ${textureIndex} (${slot}) does not exist; map skipped`);
+    return null;
+  }
+  const image = (json.images || [])[texture.source];
+  if (!image) {
+    warnings.push(`glTF texture ${textureIndex} (${slot}) has no image source; map skipped`);
+    return null;
+  }
+  const sampler = texture.sampler !== undefined
+    ? (json.samplers || [])[texture.sampler] : null;
+  const base = {
+    name: image.name || texture.name || `gltf-${slot}-${textureIndex}`,
+    colorSpace: ['albedo', 'emissive'].includes(slot) ? 'srgb' : 'linear',
+    flipY: false, // glTF UV origin is top-left, matching image rows
+    licensing: {
+      license: 'See source asset license',
+      provenance: 'Imported from glTF/GLB material texture',
+    },
+  };
+  if (sampler) {
+    if (GLTF_MAG_FILTERS[sampler.magFilter]) {
+      base.magFilter = GLTF_MAG_FILTERS[sampler.magFilter];
+    }
+    if (GLTF_MIN_FILTERS[sampler.minFilter]) {
+      base.filter = GLTF_MIN_FILTERS[sampler.minFilter];
+      base.generateMipmaps = sampler.minFilter >= 9984;
+    }
+    base.wrapS = GLTF_WRAPS[sampler.wrapS ?? 10497] || 'repeat';
+    base.wrapT = GLTF_WRAPS[sampler.wrapT ?? 10497] || 'repeat';
+  }
+  if (image.bufferView !== undefined) {
+    const view = (json.bufferViews || [])[image.bufferView];
+    const bytes = view ? bufferBytes[view.buffer || 0] : null;
+    if (!view || !bytes) {
+      warnings.push(`glTF image "${base.name}" bufferView is missing; map skipped`);
+      return null;
+    }
+    const start = view.byteOffset || 0;
+    const slice = bytes.subarray(start, start + view.byteLength);
+    const mime = image.mimeType || 'image/png';
+    try {
+      const header = inspectImageHeader(slice);
+      base.width = header.width;
+      base.height = header.height;
+      base.format = header.format;
+    } catch (error) {
+      warnings.push(`glTF image "${base.name}" is not a supported PNG/JPEG/WebP ` +
+        `(${error.message}); map kept but will show placeholder until replaced`);
+    }
+    return { ...base, source: 'embedded', dataUrl: bytesToDataUrl(slice, mime),
+      mimeType: mime };
+  }
+  if (typeof image.uri === 'string' && image.uri.startsWith('data:')) {
+    return { ...base, source: 'embedded', dataUrl: image.uri,
+      mimeType: image.mimeType || 'image/png' };
+  }
+  if (typeof image.uri === 'string') {
+    return { ...base, source: 'external', uri: image.uri,
+      mimeType: image.mimeType || null };
+  }
+  warnings.push(`glTF image "${base.name}" has neither bufferView nor uri; map skipped`);
+  return null;
+}
+
+function gltfTextureRef(json, bufferBytes, info, slot, warnings, channel) {
+  if (!info || info.index === undefined) return null;
+  if ((info.texCoord || 0) !== 0) {
+    warnings.push(`glTF ${slot} texture uses TEXCOORD_${info.texCoord}; ` +
+      'only TEXCOORD_0 is imported, map sampled with primary UVs');
+  }
+  const descriptor = gltfImageDescriptor(json, bufferBytes, info.index,
+    slot, warnings);
+  if (!descriptor) return null;
+  if (channel) descriptor.channel = channel;
+  const transform = info.extensions?.KHR_texture_transform;
+  if (transform) {
+    descriptor.transform = {
+      offset: transform.offset || [0, 0],
+      repeat: transform.scale || [1, 1],
+      rotation: transform.rotation || 0,
+    };
+    if ((transform.texCoord || 0) !== 0) {
+      warnings.push(`glTF ${slot} KHR_texture_transform texCoord ` +
+        `${transform.texCoord} ignored (primary UVs used)`);
+    }
+  }
+  return descriptor;
+}
+
+function gltfMaterial(definition, index, json, bufferBytes, warnings) {
   const pbr = definition.pbrMetallicRoughness || {};
   const base = pbr.baseColorFactor || [1, 1, 1, 1];
   const emissive = definition.emissiveFactor || [0, 0, 0];
-  const hasEmissive = emissive.some((v) => v > 0);
+  const hasEmissive = emissive.some((v) => v > 0) || !!definition.emissiveTexture;
   const roughness = pbr.roughnessFactor ?? 1;
-  const cel = material({
+  const emissiveStrength = definition.extensions
+    ?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
+  const specular = definition.extensions?.KHR_materials_specular;
+  const maps = {};
+  const mapStrengths = {};
+  const assign = (slot, info, channel) => {
+    const ref = gltfTextureRef(json, bufferBytes, info, slot, warnings, channel);
+    if (ref) maps[slot] = ref;
+    return ref;
+  };
+  assign('albedo', pbr.baseColorTexture);
+  const normalRef = assign('normal', definition.normalTexture);
+  if (normalRef && definition.normalTexture.scale !== undefined) {
+    mapStrengths.normal = definition.normalTexture.scale;
+  }
+  // Metallic-roughness packs roughness in G and metalness in B.
+  assign('roughness', pbr.metallicRoughnessTexture, 'g');
+  assign('metalness', pbr.metallicRoughnessTexture, 'b');
+  const aoRef = assign('ao', definition.occlusionTexture, 'r');
+  if (aoRef && definition.occlusionTexture.strength !== undefined) {
+    mapStrengths.ao = definition.occlusionTexture.strength;
+  }
+  assign('emissive', definition.emissiveTexture);
+  for (const extension of Object.keys(definition.extensions || {})) {
+    if (!GLTF_SUPPORTED_EXTENSIONS.has(extension)) {
+      warnings.push(`glTF material "${definition.name || index}" extension ` +
+        `${extension} is not supported; its effect is not imported`);
+    }
+  }
+  const alphaMode = (definition.alphaMode || 'OPAQUE').toLowerCase();
+  return material({
     name: definition.name || `material-${index}`,
     baseColor: [base[0] ?? 1, base[1] ?? 1, base[2] ?? 1],
     opacity: base[3] ?? 1,
-    emissiveColor: [emissive[0] || 0, emissive[1] || 0, emissive[2] || 0],
-    emissiveStrength: hasEmissive ? 1 : 0,
-    specularStrength: 0.15 + (pbr.metallicFactor ?? 0) * 0.7,
+    alphaMode: ALPHA_MODES.includes(alphaMode) ? alphaMode : 'opaque',
+    alphaCutoff: definition.alphaCutoff ?? 0.5,
+    doubleSided: !!definition.doubleSided,
+    emissiveColor: hasEmissive
+      ? [emissive[0] || 0, emissive[1] || 0, emissive[2] || 0] : [0, 0, 0],
+    emissiveStrength: hasEmissive ? emissiveStrength : 0,
+    roughness,
+    metalness: pbr.metallicFactor ?? 0,
+    specularStrength: specular
+      ? 0.15 + (specular.specularFactor ?? 1) * 0.6
+      : 0.15 + (pbr.metallicFactor ?? 0) * 0.7,
     specularPower: Math.max(4, Math.round(64 * (1 - roughness) + 8)),
+    maps,
+    mapStrengths,
   });
-  cel.metallicFactor = pbr.metallicFactor ?? 0;
-  cel.roughnessFactor = roughness;
-  cel.alphaMode = definition.alphaMode || 'OPAQUE';
-  cel.doubleSided = !!definition.doubleSided;
-  return cel;
 }
 
 function parseGLTFInternal(jsonInput, buffers, binChunk) {
@@ -675,8 +913,15 @@ function parseGLTFInternal(jsonInput, buffers, binChunk) {
     throw new Error(`glTF: unsupported asset version "${version}" (expected 2.x)`);
   }
   const bufferBytes = resolveBuffers(json, buffers || {}, binChunk);
-
-  const materials = (json.materials || []).map(gltfMaterial);
+  const warnings = [];
+  for (const extension of json.extensionsUsed || []) {
+    if (!GLTF_SUPPORTED_EXTENSIONS.has(extension)) {
+      warnings.push(`glTF extension ${extension} is not supported; ` +
+        'related data is not imported');
+    }
+  }
+  const materials = (json.materials || []).map((definition, index) =>
+    gltfMaterial(definition, index, json, bufferBytes, warnings));
   const geometries = [];
   (json.meshes || []).forEach((mesh, meshIndex) => {
     (mesh.primitives || []).forEach((primitive, primitiveIndex) => {
@@ -715,10 +960,52 @@ function parseGLTFInternal(jsonInput, buffers, binChunk) {
       } else {
         normals = computeNormals(positions, indices);
       }
+      if (attributes.TEXCOORD_1 !== undefined) {
+        warnings.push(`glTF mesh ${meshIndex} primitive ${primitiveIndex} ` +
+          'TEXCOORD_1 is not imported (primary UV set only)');
+      }
+      if (primitive.targets?.length) {
+        warnings.push(`glTF mesh ${meshIndex} primitive ${primitiveIndex} ` +
+          'morph targets are not imported');
+      }
       const uvs = attributes.TEXCOORD_0 !== undefined
         ? readAccessor(json, bufferBytes, attributes.TEXCOORD_0)
         : new Array(vertexCount * 2).fill(0);
       const geometry = finishGeometry(positions, normals, uvs, indices);
+      // Skeletal skinning attributes (Wave 3). JOINTS_1/WEIGHTS_1 (more
+      // than four influences) are reported, not silently dropped.
+      if (attributes.JOINTS_1 !== undefined || attributes.WEIGHTS_1 !== undefined) {
+        warnings.push(`glTF mesh ${meshIndex} primitive ${primitiveIndex} ` +
+          'JOINTS_1/WEIGHTS_1 are not imported (four influences maximum)');
+      }
+      if (attributes.JOINTS_0 !== undefined && attributes.WEIGHTS_0 !== undefined) {
+        const joints = readAccessor(json, bufferBytes, attributes.JOINTS_0)
+          .map((value) => Math.round(value));
+        const weights = readAccessor(json, bufferBytes, attributes.WEIGHTS_0);
+        if (joints.length !== vertexCount * 4 || weights.length !== vertexCount * 4) {
+          warnings.push(`glTF mesh ${meshIndex} primitive ${primitiveIndex} ` +
+            'JOINTS_0/WEIGHTS_0 length does not match POSITION count; ' +
+            'skinning attributes skipped');
+        } else {
+          // Normalize weights; zero-sum vertices bind fully to joint 0.
+          for (let i = 0; i < vertexCount; i++) {
+            const sum = weights[i * 4] + weights[i * 4 + 1] +
+              weights[i * 4 + 2] + weights[i * 4 + 3];
+            if (sum > 1e-8) {
+              for (let c = 0; c < 4; c++) weights[i * 4 + c] /= sum;
+            } else {
+              weights[i * 4] = 1;
+            }
+          }
+          geometry.joints = joints;
+          geometry.weights = weights;
+        }
+      } else if (attributes.JOINTS_0 !== undefined ||
+          attributes.WEIGHTS_0 !== undefined) {
+        warnings.push(`glTF mesh ${meshIndex} primitive ${primitiveIndex} ` +
+          'has JOINTS_0 without WEIGHTS_0 (or vice versa); ' +
+          'skinning attributes skipped');
+      }
       geometry.name = mesh.name || `mesh-${meshIndex}`;
       geometry.meshIndex = meshIndex;
       geometry.primitiveIndex = primitiveIndex;
@@ -736,7 +1023,18 @@ function parseGLTFInternal(jsonInput, buffers, binChunk) {
       children: node.children ? [...node.children] : [],
     };
     if (node.mesh !== undefined) out.mesh = node.mesh;
-    if (node.matrix !== undefined) out.matrix = [...node.matrix];
+    if (node.skin !== undefined) out.skin = node.skin;
+    if (node.matrix !== undefined) {
+      out.matrix = [...node.matrix];
+      warnings.push(`glTF node ${i} uses a matrix transform; ` +
+        'TRS fields are used for animation, matrix is preserved as data');
+    }
+    if (node.camera !== undefined) {
+      warnings.push(`glTF node ${i} camera is not imported`);
+    }
+    if (node.weights !== undefined) {
+      warnings.push(`glTF node ${i} morph weights are not imported`);
+    }
     return out;
   });
 
@@ -748,14 +1046,115 @@ function parseGLTFInternal(jsonInput, buffers, binChunk) {
     const childSet = new Set(nodes.flatMap((node) => node.children));
     sceneRoots = nodes.map((_, i) => i).filter((i) => !childSet.has(i));
   }
-  return { geometries, materials, nodes, sceneRoots };
+  // Skins: joint node lists + inverse bind matrices (MAT4 accessor).
+  const identityMatrix = () => {
+    const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m;
+  };
+  const skins = (json.skins || []).map((skin, skinIndex) => {
+    const joints = [...(skin.joints || [])];
+    for (const jointNode of joints) {
+      if (!nodes[jointNode]) {
+        warnings.push(`glTF skin ${skinIndex} references missing joint ` +
+          `node ${jointNode}`);
+      }
+    }
+    let inverseBindMatrices;
+    if (skin.inverseBindMatrices !== undefined) {
+      const flat = readAccessor(json, bufferBytes, skin.inverseBindMatrices);
+      inverseBindMatrices = joints.map((_, i) => {
+        const slice = flat.slice(i * 16, i * 16 + 16);
+        return slice.length === 16
+          ? Float32Array.from(slice) : identityMatrix();
+      });
+      if (flat.length !== joints.length * 16) {
+        warnings.push(`glTF skin ${skinIndex} inverseBindMatrices count ` +
+          `does not match joint count; missing matrices use identity`);
+      }
+    } else {
+      warnings.push(`glTF skin ${skinIndex} has no inverseBindMatrices; ` +
+        'identity bind matrices assumed');
+      inverseBindMatrices = joints.map(identityMatrix);
+    }
+    return {
+      name: skin.name || `skin-${skinIndex}`,
+      joints,
+      skeleton: skin.skeleton ?? null,
+      inverseBindMatrices,
+    };
+  });
+  if (skins.some((skin) => skin.joints.length > 64)) {
+    warnings.push('glTF skin has more than 64 joints; the renderer ' +
+      'skins the first 64 (MAX_SKIN_JOINTS)');
+  }
+
+  // Animations: samplers + channels. TRS channels play back in
+  // characters.js; morph-weight channels are retained as data and
+  // warned (no morph targets in the renderer).
+  const animations = (json.animations || []).map((animation, animIndex) => {
+    const samplers = (animation.samplers || []).map((sampler) => ({
+      input: sampler.input, output: sampler.output,
+      interpolation: sampler.interpolation || 'LINEAR',
+    }));
+    const channels = [];
+    let duration = 0;
+    for (const channel of animation.channels || []) {
+      const sampler = samplers[channel.sampler];
+      const path = channel.target?.path;
+      const node = channel.target?.node;
+      if (!sampler || node === undefined || !path) {
+        warnings.push(`glTF animation ${animIndex} channel is missing ` +
+          'sampler/target; channel skipped');
+        continue;
+      }
+      if (!['LINEAR', 'STEP', 'CUBICSPLINE'].includes(sampler.interpolation)) {
+        warnings.push(`glTF animation ${animIndex} interpolation ` +
+          `"${sampler.interpolation}" is not supported; LINEAR assumed`);
+        sampler.interpolation = 'LINEAR';
+      }
+      const times = readAccessor(json, bufferBytes, sampler.input);
+      const values = readAccessor(json, bufferBytes, sampler.output);
+      if (times.length) duration = Math.max(duration, times[times.length - 1]);
+      if (path === 'weights') {
+        warnings.push(`glTF animation ${animIndex} morph-weight channel ` +
+          'is parsed but not played (no morph targets)');
+      } else if (!['translation', 'rotation', 'scale'].includes(path)) {
+        warnings.push(`glTF animation ${animIndex} channel path ` +
+          `"${path}" is not supported; channel skipped`);
+        continue;
+      }
+      const perKey = times.length
+        ? values.length / times.length /
+          (sampler.interpolation === 'CUBICSPLINE' ? 3 : 1) : 0;
+      channels.push({
+        node, path, interpolation: sampler.interpolation,
+        times, values, components: Math.max(1, Math.round(perKey)),
+      });
+    }
+    return {
+      name: animation.name || `animation-${animIndex}`,
+      duration, channels,
+    };
+  });
+
+  const images = (json.images || []).map((image, i) => ({
+    name: image.name || `image-${i}`,
+    mimeType: image.mimeType || null,
+    uri: typeof image.uri === 'string' && !image.uri.startsWith('data:')
+      ? image.uri : null,
+    embedded: image.bufferView !== undefined ||
+      (typeof image.uri === 'string' && image.uri.startsWith('data:')),
+  }));
+  return { geometries, materials, nodes, sceneRoots, warnings, images,
+    skins, animations };
 }
 
 /**
  * Parse a glTF 2.0 JSON document (object or JSON string) into
- * { geometries, materials, nodes, sceneRoots }. Buffers come from data:
+ * { geometries, materials, nodes, sceneRoots, warnings, images, skins,
+ * animations }. Material textures/samplers import as texture descriptors
+ * (embedded images become data URLs). Buffers come from data:
  * URIs or from `buffers`, a map of uri -> Uint8Array/ArrayBuffer.
- * Static triangles only — see the limits note at the top of this file.
+ * Triangles + skins + animation clips — see limits at the top.
  */
 export function parseGLTF(json, buffers = {}) {
   return parseGLTFInternal(json, buffers, null);
@@ -883,6 +1282,16 @@ export function inspectJPEG(input) {
   throw new Error('JPEG: no frame header (SOF) found');
 }
 
+/** Inspect a WebP header: { format:'webp', width, height, variant }. */
+export function inspectWebP(input) {
+  const bytes = toBytes(input, 'inspectWebP');
+  const header = inspectImageHeader(bytes);
+  if (header.format !== 'webp') {
+    throw new Error('WebP: bad RIFF/WEBP signature (not a WebP file)');
+  }
+  return header;
+}
+
 /** Inspect a WAV header: { format:'wav', channels, sampleRate,
  *  bitsPerSample, durationSeconds, dataBytes }. */
 export function inspectWAV(input) {
@@ -939,6 +1348,48 @@ export function inspectWAV(input) {
 // ---------------------------------------------------------- instantiation
 const PREFAB_KINDS = new Set(['figure', 'tree', 'crystal', 'pylon', 'dwelling', 'ship-pad']);
 
+function materialFromOpts(manifest, opts, fallbackName) {
+  const contents = manifest.contents || {};
+  const merged = { ...(opts || {}) };
+  let base = null;
+  const presetId = merged.preset || contents.materialPreset;
+  if (presetId && materialPresetById(presetId)) {
+    base = createMaterialPreset(presetId);
+  }
+  // Shader configuration block supplies surface defaults.
+  const shader = contents.shader || {};
+  for (const field of ['surfaceStyle', 'parallaxSteps', 'heightScale',
+      'diffuseBands']) {
+    if (merged[field] === undefined && shader[field] !== undefined) {
+      merged[field] = shader[field];
+    }
+  }
+  // Map entries may name a texture asset in contents.textures.
+  if (isPlainObject(merged.maps)) {
+    const maps = { ...merged.maps };
+    for (const slot of TEXTURE_SLOTS) {
+      const ref = maps[slot];
+      if (typeof ref === 'string' && contents.textures?.[ref]) {
+        maps[slot] = contents.textures[ref];
+      } else if (typeof ref === 'string') {
+        throw new Error(`package "${manifest.id}" material references ` +
+          `unknown texture asset "${ref}"`);
+      }
+    }
+    merged.maps = maps;
+  }
+  delete merged.preset;
+  if (base) {
+    const overrides = { ...merged };
+    if (isPlainObject(overrides.maps)) {
+      overrides.maps = { ...base.maps, ...overrides.maps };
+    }
+    return material({ ...serializeMaterial(base), ...overrides,
+      name: merged.name || fallbackName });
+  }
+  return material({ name: fallbackName, ...merged });
+}
+
 function resolveMaterial(manifest, spec, fallbackName) {
   const contents = manifest.contents || {};
   if (typeof spec === 'string') {
@@ -946,15 +1397,103 @@ function resolveMaterial(manifest, spec, fallbackName) {
     if (!opts) {
       throw new Error(`package "${manifest.id}" references unknown material "${spec}"`);
     }
-    return material({ name: spec, ...opts });
+    return materialFromOpts(manifest, { name: spec, ...opts }, spec);
   }
-  if (isPlainObject(spec)) return material({ name: fallbackName, ...spec });
+  if (isPlainObject(spec)) return materialFromOpts(manifest, spec, fallbackName);
   if (isPlainObject(contents.material)) {
-    return material({ name: fallbackName, ...contents.material });
+    return materialFromOpts(manifest, contents.material, fallbackName);
   }
   const named = contents.materials ? Object.entries(contents.materials)[0] : null;
-  if (named) return material({ name: named[0], ...named[1] });
+  if (named) {
+    return materialFromOpts(manifest, { name: named[0], ...named[1] }, named[0]);
+  }
+  if (contents.materialPreset) {
+    return materialFromOpts(manifest, {}, fallbackName);
+  }
   return material({ name: fallbackName });
+}
+
+// ------------------------------------------- material package exchange
+export const MATERIAL_PACKAGE_SCHEMA = 'trigame.material-package';
+export const MATERIAL_PACKAGE_VERSION = 1;
+
+/**
+ * Export one material (plus every texture asset it depends on) as a
+ * standalone, versioned WorldKit package manifest — independent of any
+ * scene geometry. Embedded/procedural maps travel inside the manifest;
+ * external maps keep their URI and licensing/provenance.
+ */
+export function exportMaterialPackage(mat, opts = {}) {
+  if (!mat || typeof mat !== 'object') {
+    throw new Error('exportMaterialPackage requires a material');
+  }
+  const serialized = serializeMaterial(mat);
+  const textures = {};
+  const maps = {};
+  for (const slot of TEXTURE_SLOTS) {
+    const ref = serialized.maps?.[slot];
+    if (!ref) continue;
+    const assetName = `${slot}-map`;
+    textures[assetName] = ref;
+    maps[slot] = assetName;
+  }
+  serialized.maps = maps;
+  const id = opts.id || `material-${(mat.name || 'untitled')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'untitled'}`;
+  return {
+    schema: PACKAGE_SCHEMA,
+    version: PACKAGE_VERSION,
+    id,
+    name: opts.name || mat.name || 'Untitled Material',
+    kind: 'material',
+    packageVersion: opts.packageVersion || '1.0.0',
+    licensing: opts.licensing || {
+      license: 'Axiom Zeta Innovations LLC — proprietary',
+      provenance: 'Exported from Ascendant Studio / TriGame Ascendant',
+    },
+    contents: {
+      material: serialized,
+      textures,
+      shader: {
+        surfaceStyle: serialized.surfaceStyle,
+        parallaxSteps: serialized.parallaxSteps,
+        heightScale: serialized.heightScale,
+        diffuseBands: serialized.diffuseBands,
+      },
+      materialDependencies: opts.dependencies || [],
+    },
+    materialPackage: {
+      schema: MATERIAL_PACKAGE_SCHEMA,
+      version: MATERIAL_PACKAGE_VERSION,
+    },
+  };
+}
+
+/**
+ * Import a material package manifest (from exportMaterialPackage or any
+ * WorldKit material package) back into a live material. Returns
+ * { material, textures, dependencies }. Throws listing validation
+ * errors for malformed packages — nothing is silently discarded.
+ */
+export function importMaterialPackage(manifest) {
+  const { ok, errors } = validateManifest(manifest);
+  if (!ok) {
+    throw new Error(`invalid material package: ${errors.join('; ')}`);
+  }
+  if (manifest.kind !== 'material') {
+    throw new Error(`package "${manifest.id}" is kind "${manifest.kind}", not a material package`);
+  }
+  const contents = manifest.contents || {};
+  const mat = resolveMaterial(manifest, undefined, manifest.name);
+  const textures = {};
+  for (const [name, ref] of Object.entries(contents.textures || {})) {
+    textures[name] = normalizeTextureRef(ref);
+  }
+  return {
+    material: mat,
+    textures,
+    dependencies: contents.materialDependencies || [],
+  };
 }
 
 /** Compose the built-in 'ship' geometry kind as a small subtree. */

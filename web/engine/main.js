@@ -40,10 +40,10 @@ if (preAdvance > 0) {
 
 // --- Quality profiles + adaptive resolution ---
 const PROFILES = {
-  low:       { scale: 0.65, dprCap: 1.0,  shadowSize: 512,  bloom: false, exposure: 1.12 },
-  balanced:  { scale: 0.85, dprCap: 1.25, shadowSize: 1024, bloom: true,  exposure: 1.22 },
-  high:      { scale: 1.0,  dprCap: 1.5,  shadowSize: 2048, bloom: true,  exposure: 1.26 },
-  cinematic: { scale: 1.15, dprCap: 2.0,  shadowSize: 2048, bloom: true,  exposure: 1.18 },
+  low:       { scale: 0.65, dprCap: 1.0,  shadowSize: 512,  bloom: false, exposure: 1.05, msaaSamples: 2, shadowRadius: 1.2, grainStrength: 0, maxTextureDimension: 512, textureBudgetBytes: 32 * 1024 * 1024 },
+  balanced:  { scale: 0.85, dprCap: 1.25, shadowSize: 1024, bloom: true,  exposure: 1.10, msaaSamples: 4, shadowRadius: 1.6, grainStrength: 0.010, maxTextureDimension: 1024, textureBudgetBytes: 128 * 1024 * 1024 },
+  high:      { scale: 1.0,  dprCap: 1.5,  shadowSize: 2048, bloom: true,  exposure: 1.12, msaaSamples: 4, shadowRadius: 1.9, grainStrength: 0.012, maxTextureDimension: 2048, textureBudgetBytes: 256 * 1024 * 1024 },
+  cinematic: { scale: 1.15, dprCap: 2.0,  shadowSize: 2048, bloom: true,  exposure: 1.05, msaaSamples: 4, shadowRadius: 2.2, grainStrength: 0.014, maxTextureDimension: 4096, textureBudgetBytes: 512 * 1024 * 1024 },
 };
 const options = {
   profile: PROFILES[params.get('profile')] ? params.get('profile') : 'balanced',
@@ -567,14 +567,35 @@ function frame(now) {
   const camera = cameraFor(width / height);
   lastStats = renderer.render(drawables, camera, {
     time: sim.time,
-    lightDir: [0.45, 0.85, 0.35],
-    fogColor: [0.05, 0.045, 0.10],
-    fogDensity: 0.011,
+    // Low warm key light for long cinematic shadows; cool fill opposite.
+    lightDir: [0.55, 0.62, 0.38],
+    fillDir: [-0.55, 0.38, -0.38],
+    fillColor: [0.30, 0.38, 0.64],
+    skyColor: [0.38, 0.44, 0.68],
+    groundColor: [0.22, 0.17, 0.26],
+    skyZenith: [0.035, 0.05, 0.17],
+    skyHorizon: [0.56, 0.33, 0.43],
+    fogColor: [0.27, 0.23, 0.39],
+    fogDensity: 0.0092,
     shadows: options.shadows,
     shadowSize: profile.shadowSize,
+    shadowExtent: 27,
+    shadowRadius: profile.shadowRadius,
+    shadowFocus: [0, 2, 0],
     outlines: options.outlines,
     bloom: options.bloom,
-    bloomStrength: 0.55,
+    bloomStrength: 0.48,
+    bloomThreshold: 0.74,
+    msaaSamples: profile.msaaSamples,
+    grainStrength: profile.grainStrength,
+    maxTextureDimension: profile.maxTextureDimension,
+    textureBudgetBytes: profile.textureBudgetBytes,
+    saturation: 1.15,
+    contrast: 1.045,
+    pointLights: [
+      { position: [0, 3.6, 0], color: [1.0, 0.55, 0.18], radius: 13, intensity: 1.7 },
+      { position: [0, 2.3, 7.6], color: [1.0, 0.50, 0.20], radius: 10, intensity: 0.55 },
+    ],
     exposure: profile.exposure,
     particles: sim.particles,
     debugShadow: params.get('debugShadow') === '1',
@@ -597,6 +618,9 @@ function frame(now) {
       `draw calls <b>${lastStats.drawCalls}</b> · triangles <b>${lastStats.triangles.toLocaleString()}</b><br>` +
       `entities drawn <b>${lastStats.drawn}</b> · frustum-culled <b>${lastStats.culled}</b>` +
       ` · instanced <b>${lastStats.instances}</b><br>` +
+      `textures <b>${lastStats.textureCount}</b> · GPU est. ` +
+      `<b>${(lastStats.textureBytes / 1048576).toFixed(1)} MiB</b>` +
+      `${lastStats.texturesPending ? ` · ${lastStats.texturesPending} loading` : ''}<br>` +
       `render ${width}×${height} · ${options.profile}` +
       `${options.adaptive ? ` · adaptive ×${adaptiveFactor.toFixed(2)}` : ''}` +
       ` · sim t=${sim.time.toFixed(1)}s${extra}`;

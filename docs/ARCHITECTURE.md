@@ -68,8 +68,15 @@ backend remains the reference implementation and test oracle.
 
 OBJ import (v/vt/vn/f), JSON scene serialization (hierarchy, transforms,
 materials; mesh geometry referenced by name), PNG/PPM framebuffer export.
-glTF/GLB, JPEG and WAV are specified but not yet implemented — see the
-capability matrix.
+Web engine (v0.3 Wave 2): `web/engine/textures.js` is the DOM-free
+texture core (descriptors, UV transforms, image-header validation,
+procedural generation, atlases, memory manager) with a browser decode
+layer; `web/engine/materials.js` holds the preset library and shared
+atlas/array definitions; the renderer owns the GPU texture cache
+(budgets, refcounting, LRU eviction, context-loss recovery) and the
+unified PBR+cel shader. glTF/GLB static meshes import with full
+material textures; PNG/JPEG/WebP decode natively in browser; WAV is
+header-inspected only — see the capability matrix.
 
 ## Axiom Zeta integrations
 

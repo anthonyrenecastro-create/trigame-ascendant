@@ -9,6 +9,9 @@ import { material } from './scene.js';
 import { SANCTUM_GRID, cellToWorld, worldToCell } from './world.js';
 import { clamp, qAxisAngle } from './math.js';
 import {
+  buildCharacter, characterRigPreset,
+} from './characters.js';
+import {
   createGameState, defineQuest, startQuest, advanceQuest, questState,
   startDialogue, currentNode, chooseDialogue, addItem, equipItem, useItem,
   gainXP, applyDamage, tickStatusEffects, createDoor, toggleDoor, stepDoor,
@@ -82,20 +85,40 @@ export function createSlice(ctx) {
   let dialogueRunner = null;
   let devMode = false;
 
-  const box = geo.box(), sphere = geo.sphere(0.5, 18, 12),
+  const box = geo.box(), bevel = geo.beveledBox(), panel = geo.panel(),
+    sphere = geo.sphere(0.5, 18, 12),
     octa = geo.octahedron(0.5), cyl = geo.cylinder(0.5, 1, 14),
     cone = geo.cone(0.5, 1, 10), prism = geo.prism(1, 1, 1);
   const MAT = {
-    door: material({ name: 'slice-door', baseColor: [0.55, 0.42, 0.24],
-      emissiveColor: [0.9, 0.6, 0.15], emissiveStrength: 0.25 }),
-    hostile: material({ name: 'hostile', baseColor: [0.72, 0.18, 0.2],
-      emissiveColor: [0.8, 0.15, 0.15], emissiveStrength: 0.7 }),
-    player: material({ name: 'player', baseColor: [0.3, 0.55, 0.7],
+    door: material({ name: 'slice-door', surfaceStyle: 'metal',
+      baseColor: [0.58, 0.44, 0.26], secondaryColor: [0.30, 0.20, 0.11],
+      detailStrength: 0.65, detailScale: 1.1, roughness: 0.36,
+      metalness: 0.88, reflectionStrength: 0.75,
+      emissiveColor: [0.9, 0.6, 0.15], emissiveStrength: 0.14,
+      emissivePattern: 0.4 }),
+    hostile: material({ name: 'hostile', surfaceStyle: 'crystal',
+      baseColor: [0.72, 0.18, 0.2], secondaryColor: [0.36, 0.05, 0.10],
+      detailStrength: 0.8, detailScale: 1.6, roughness: 0.24,
+      reflectionStrength: 0.8, fresnelStrength: 0.9,
+      emissiveColor: [0.8, 0.15, 0.15], emissiveStrength: 0.7,
+      emissivePattern: 0.6 }),
+    player: material({ name: 'player', surfaceStyle: 'metal',
+      baseColor: [0.32, 0.56, 0.72], secondaryColor: [0.14, 0.28, 0.44],
+      detailStrength: 0.5, detailScale: 2.0, roughness: 0.4,
+      metalness: 0.75, reflectionStrength: 0.6,
       emissiveColor: [0.2, 0.5, 0.7], emissiveStrength: 0.3 }),
-    gold: material({ name: 'slice-gold', baseColor: [0.85, 0.62, 0.22],
-      emissiveColor: [0.9, 0.6, 0.15], emissiveStrength: 0.4 }),
-    crystal: material({ name: 'slice-crystal', baseColor: [0.35, 0.8, 0.85],
-      emissiveColor: [0.25, 0.75, 0.85], emissiveStrength: 0.8 }),
+    gold: material({ name: 'slice-gold', surfaceStyle: 'metal',
+      baseColor: [0.92, 0.64, 0.24], secondaryColor: [0.52, 0.30, 0.09],
+      detailStrength: 0.45, detailScale: 1.2, roughness: 0.28,
+      metalness: 0.92, reflectionStrength: 0.85,
+      emissiveColor: [0.9, 0.6, 0.15], emissiveStrength: 0.32,
+      emissivePattern: 0.35 }),
+    crystal: material({ name: 'slice-crystal', surfaceStyle: 'crystal',
+      baseColor: [0.35, 0.8, 0.85], secondaryColor: [0.07, 0.36, 0.54],
+      detailStrength: 0.85, detailScale: 1.5, roughness: 0.18,
+      reflectionStrength: 0.9, fresnelStrength: 0.92,
+      emissiveColor: [0.25, 0.75, 0.85], emissiveStrength: 0.8,
+      emissivePattern: 0.75 }),
     debug: material({ name: 'debug', baseColor: [0.2, 0.9, 0.5],
       opacity: 0.25, emissiveColor: [0.1, 0.8, 0.4], emissiveStrength: 0.6,
       outline: false }),
@@ -109,31 +132,39 @@ export function createSlice(ctx) {
   // movement (doorBlocksMovement) shared with gameplay LOS rules.
   const door = createDoor('sanctum-door', { openTime: 0.9 });
   const doorPos = [0, 0, 7.4];
-  add('door-frame-l', box, MAT.door, [-1.35, 1.7, 7.4], [0.35, 3.4, 0.4]);
-  add('door-frame-r', box, MAT.door, [1.35, 1.7, 7.4], [0.35, 3.4, 0.4]);
-  add('door-lintel', box, MAT.door, [0, 3.55, 7.4], [3.05, 0.35, 0.4]);
-  const doorPanel = add('door-panel', box, MAT.door, [0, 1.65, 7.4], [2.35, 3.3, 0.22]);
+  add('door-frame-l', bevel, MAT.door, [-1.35, 1.7, 7.4], [0.38, 3.4, 0.44]);
+  add('door-frame-r', bevel, MAT.door, [1.35, 1.7, 7.4], [0.38, 3.4, 0.44]);
+  add('door-lintel', bevel, MAT.door, [0, 3.55, 7.4], [3.05, 0.38, 0.44]);
+  const doorPanel = add('door-panel', panel, MAT.door, [0, 1.65, 7.4],
+    [2.35, 3.3, 1.0]);
   add('door-glyph', octa, MAT.gold, [0, 4.15, 7.4], [0.55, 0.9, 0.3]);
 
-  // Player avatar (visible outside first-person).
-  const avatar = world.createEntity('player-avatar', { position: [fp.pos[0], 0, fp.pos[2]] });
-  add('avatar-torso', box, MAT.player, [0, 1.25, 0], [0.62, 0.85, 0.4], { parent: avatar });
-  add('avatar-head', octa, MAT.player, [0, 1.95, 0], [0.5, 0.68, 0.52], { parent: avatar });
-  add('avatar-core', octa, MAT.gold, [0, 1.32, 0.24], [0.3, 0.42, 0.18], { parent: avatar });
-  add('avatar-leg-l', box, MAT.player, [-0.18, 0.42, 0], [0.2, 0.85, 0.24], { parent: avatar });
-  add('avatar-leg-r', box, MAT.player, [0.18, 0.42, 0], [0.2, 0.85, 0.24], { parent: avatar });
+  // Player avatar (visible outside first-person): articulated character
+  // with locomotion blend, foot IK and combat/interact animation.
+  const avatarController = buildCharacter(world, {
+    name: 'player-avatar', rig: characterRigPreset('wanderer'),
+    position: [fp.pos[0], 0, fp.pos[2]], yaw: fp.yaw + Math.PI,
+    role: 'player',
+  });
+  const avatar = avatarController.root;
+  let avatarLastPos = [fp.pos[0], fp.pos[2]];
+  let avatarLastYaw = fp.yaw;
+  let playerLastHealth = state.player.health;
 
   // Hostile sentinels near the landing platform / settlement road.
   const hostiles = [[11.5, 10.5], [18.5, 11], [14, 1.5]].map(([x, z], i) => {
-    const entity = world.createEntity(`hostile-${i}`, {
-      position: [x, 1.15, z], components: { hostile: true },
+    const controller = buildCharacter(world, {
+      name: `hostile-${i}`,
+      rig: characterRigPreset('sentinel', { heightScale: 1.02 + i * 0.05 }),
+      position: [x, 0, z], yaw: Math.PI + i * 0.7, phase: i * 0.31,
+      role: 'sentinel',
     });
-    add('hostile-body', octa, MAT.hostile, [0, 0, 0], [0.85, 1.5, 0.85],
-      { parent: entity, castShadow: false });
-    add('hostile-eye', sphere, MAT.gold, [0, 0.25, -0.42], [0.3, 0.3, 0.3],
-      { parent: entity, castShadow: false });
-    return { id: `hostile-${i}`, entity, health: 36, maxHealth: 36,
+    const entity = controller.root;
+    entity.components.hostile = true;
+    return { id: `hostile-${i}`, entity, controller, health: 36,
+      maxHealth: 36, lastHealth: 36,
       shield: 10, faction: 'hostile', radius: 0.55, cooldown: 1 + i * 0.4,
+      yaw: Math.PI + i * 0.7,
       get cell() { return worldToCell(entity.position[0], entity.position[2]); },
       get position() { return this.cell; } };
   });
@@ -202,6 +233,8 @@ export function createSlice(ctx) {
 
   function openDialogue() {
     dialogueRunner = startDialogue(state, DIALOGUE);
+    sim.wardenTalking = true; // Warden talk gesture + avatar interact
+    avatarController.play('interact');
     renderDialogue();
   }
   function renderDialogue() {
@@ -209,6 +242,7 @@ export function createSlice(ctx) {
     if (!node) {
       els.dialogue.style.display = 'none';
       dialogueRunner = null;
+      sim.wardenTalking = false;
       if (stage === 0 && state.flags['quest-accepted']) {
         equipItem(state, 'pulse-blade');
         setFactionRelation(state, 'wardens', 25);
@@ -290,6 +324,7 @@ export function createSlice(ctx) {
     const from = worldToCell(fp.pos[0], fp.pos[2]);
     const dir = [-Math.sin(fp.yaw), -Math.cos(fp.yaw)];
     const to = [from[0] + dir[0] * 14, from[1] + dir[1] * 14];
+    avatarController.play('attack');
     const weapon = state.inventory.equipment.weapon;
     projectiles.push(createProjectile({
       from, to, speed: 16, damage: weapon ? 18 : 9, faction: 'player', range: 15,
@@ -355,8 +390,20 @@ export function createSlice(ctx) {
     tickStatusEffects(state, dt);
     stepDoor(door, dt);
     doorPanel.position[0] = -2.1 * door.openness;
-    avatar.position = [fp.pos[0], 0, fp.pos[2]];
-    avatar.quaternion = qAxisAngle([0, 1, 0], fp.yaw + Math.PI);
+    const avatarDx = fp.pos[0] - avatarLastPos[0];
+    const avatarDz = fp.pos[2] - avatarLastPos[1];
+    avatarLastPos = [fp.pos[0], fp.pos[2]];
+    let yawDelta = fp.yaw - avatarLastYaw;
+    avatarLastYaw = fp.yaw;
+    if (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    avatarController.update(dt, {
+      position: [fp.pos[0], 0, fp.pos[2]],
+      yaw: fp.yaw + Math.PI,
+      speed: dt > 0 ? Math.hypot(avatarDx, avatarDz) / dt : 0,
+      turnRate: dt > 0 ? yawDelta / dt : 0,
+      groundHeightAt: () => 0,
+    });
     avatar.visible = getMode() !== 'fp' && getMode() !== 'raycast';
 
     if (gathering) {
@@ -384,23 +431,33 @@ export function createSlice(ctx) {
     const engaged = stage >= 3;
     for (const h of hostiles) {
       if (h.health <= 0) { h.entity.visible = false; continue; }
-      h.entity.quaternion = qAxisAngle([0, 1, 0], state.time * 1.4 + h.entity.id);
-      if (!engaged) continue;
+      if (h.health < h.lastHealth) h.controller.play('hit');
+      h.lastHealth = h.health;
       const dx = fp.pos[0] - h.entity.position[0];
       const dz = fp.pos[2] - h.entity.position[2];
       const d = Math.hypot(dx, dz);
-      if (d > 5.5 && d < 26) {
-        h.entity.position[0] += dx / d * 1.5 * dt;
-        h.entity.position[2] += dz / d * 1.5 * dt;
+      let speed = 0;
+      if (engaged) {
+        h.yaw = Math.atan2(dx, dz);
+        if (d > 5.5 && d < 26) {
+          h.entity.position[0] += dx / d * 1.5 * dt;
+          h.entity.position[2] += dz / d * 1.5 * dt;
+          speed = 1.5;
+        }
+        h.cooldown -= dt;
+        if (d < 13 && h.cooldown <= 0 && getMode() !== 'ship') {
+          h.cooldown = 1.6;
+          h.controller.play('attack');
+          const from = h.cell, to = worldToCell(fp.pos[0], fp.pos[2]);
+          projectiles.push(createProjectile({
+            from, to, speed: 11, damage: 7, faction: 'hostile', range: 16,
+          }));
+        }
       }
-      h.cooldown -= dt;
-      if (d < 13 && h.cooldown <= 0 && getMode() !== 'ship') {
-        h.cooldown = 1.6;
-        const from = h.cell, to = worldToCell(fp.pos[0], fp.pos[2]);
-        projectiles.push(createProjectile({
-          from, to, speed: 11, damage: 7, faction: 'hostile', range: 16,
-        }));
-      }
+      h.controller.update(dt, {
+        position: [h.entity.position[0], 0, h.entity.position[2]],
+        yaw: h.yaw, speed, groundHeightAt: () => 0,
+      });
     }
 
     const playerTarget = {
@@ -421,6 +478,10 @@ export function createSlice(ctx) {
         message = `Sentinel destroyed. ${alive} remain.`;
         if (alive === 0 && stage === 3) setStage(4);
       } else if (hit.target === playerTarget) {
+        // Shield absorbs -> guard/block pose; health damage -> hit recoil.
+        avatarController.play(
+          state.player.shield > 0 && state.player.health >= playerLastHealth
+            ? 'block' : 'hit');
         message = `Hit! Health ${Math.ceil(state.player.health)}, shield ${Math.ceil(state.player.shield)}.`;
         if (state.player.health <= 0) {
           state.player.health = state.player.maxHealth;
@@ -430,6 +491,7 @@ export function createSlice(ctx) {
         }
       }
     }
+    playerLastHealth = state.player.health;
     shotVisuals.forEach((visual, i) => {
       const proj = projectiles[i];
       visual.visible = !!proj;
