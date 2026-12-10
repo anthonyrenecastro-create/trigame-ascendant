@@ -10,7 +10,25 @@ monumental architecture, restrained illumination, elaborate silhouettes,
 geometric symbolism — inspired by sophisticated Japanese RPG aesthetics,
 with no copied assets, characters or environments.
 
-**Status: v0.2 Wave 3 — Ascendant Studio editor + character/agent tools.**
+**Status: v0.2.0 — WorldKit, gameplay framework, Sanctum vertical slice.**
+Wave 4 adds Ascendant WorldKit (`web/engine/worldkit.js` + 8 bundled
+content packages in `packages/`: character, spacecraft, building, planet,
+faction, civilization, mission/dialogue, material — validated manifests
+with dependency resolution and unsafe-script rejection, OBJ and minimal
+static glTF/GLB import, PNG/JPEG/WAV header inspection, Studio import and
+bundled-package picker; Python validator parity in
+`trigame_ascendant/worldkit.py`), a modular gameplay framework
+(`web/engine/gameplay.js`: progression, inventory/equipment, status
+effects, LOS combat/projectiles, squad orders, dialogue, quests, factions,
+gather→deliver, economy, construction/population, crafting, doors,
+versioned save/load — each system independently disable-able), and the
+Sanctum vertical slice in the runtime: speak with the Warden, gather
+crystal, construct at the settlement, defeat hostile sentinels, then board
+the spacecraft into 6DOF — first/third-person, isometric squad orders,
+developer-mode overlay (V), save/load. glTF is static-mesh only and
+PNG/JPEG/WAV are header-validated (texture upload/audio not yet wired);
+see the capability matrix for exact limits.
+Wave 3 added Ascendant Studio editor + character/agent tools.
 Wave 3 adds Ascendant Studio (`web/studio.html`): a functional editor over
 the same WebGL2 renderer and persistent Sanctum world — ray-picking
 selection (exact ray-triangle), hierarchy with search/visibility, inspector
@@ -68,7 +86,7 @@ python3 -m trigame_ascendant benchmark --width 1280 --height 720
 # Engine + adapter status
 python3 -m trigame_ascendant info
 
-# Test suite (47 tests)
+# Test suite (53 tests)
 python3 -m unittest discover -s tests -v
 ```
 
@@ -89,11 +107,22 @@ Quality profiles (Low/Balanced/High/Cinematic), outlines, shadow map,
 bloom, and adaptive resolution are real toggles in the control panel.
 
 ```sh
-# JavaScript engine + Studio tests (94 tests, Node built-in runner, no deps)
+# JavaScript engine + Studio + WorldKit + gameplay tests (134 tests, no deps)
 node --test 'web/tests/*.test.mjs'
 ```
 
 Windows: the same commands with `py -3` instead of `python3`.
+
+Clean-clone verification (both suites + bundled package validation):
+
+```sh
+python3 scripts/check.py
+```
+
+Vertical slice keys: **1–7** perspectives, **E** interact/board/exit,
+**F** fire, **B** construct at the settlement, **H** tonic, **V**
+developer mode; isometric click orders the squad (Shift+click = attack).
+Save/Load buttons persist the game state in the browser.
 
 ## What's inside
 
@@ -115,7 +144,11 @@ Windows: the same commands with `py -3` instead of `python3`.
 | `web/index.html` + `web/engine/*.js` | WebGL2 accelerated runtime: math, nav (A*/LOS/DDA), procedural geometry, scene graph + ECS-lite, cel renderer (shadow map, instancing, culling, bloom/filmic post), Sanctum world, unified perspectives |
 | `web/studio.html` + `web/engine/studio.js` | Ascendant Studio editor UI (viewport, hierarchy, inspector, material/environment/gameplay panels, console, animation timeline) |
 | `web/engine/studio-core.js` | DOM-free editor core: picking, undo/redo, snapping, project serialization/validation, prefabs, triggers, gait posing |
-| `web/tests/*.test.mjs` | Node tests: math/quaternion, iso round-trip, A* no-path, LOS, DDA quadrants, determinism, winding, world sim, Studio core |
+| `web/engine/worldkit.js` + `packages/` | WorldKit content packages: validation, dependency resolution, script rejection, OBJ/glTF/GLB static import, PNG/JPEG/WAV inspection, prefab instantiation |
+| `web/engine/gameplay.js` | Modular gameplay systems: progression, inventory, combat, squad, dialogue, quests, factions, economy, construction, crafting, doors, save/load |
+| `web/engine/slice.js` | Sanctum vertical slice quest chain + HUD glue over gameplay.js |
+| `trigame_ascendant/worldkit.py` | Python WorldKit validator parity (shared manifest schema) |
+| `web/tests/*.test.mjs` | Node tests: math/quaternion, iso round-trip, A* no-path, LOS, DDA quadrants, determinism, winding, world sim, Studio core, WorldKit, gameplay |
 
 Cel illumination model, per material:
 `I = ambient + diffuse_quantized + specular + rim + emission`,

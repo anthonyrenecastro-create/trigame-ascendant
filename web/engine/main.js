@@ -5,6 +5,7 @@
 import { Renderer } from './renderer.js';
 import { buildSanctumWorld, updateSanctum, SANCTUM_GRID, worldToCell } from './world.js';
 import { castRayDDA, isBlocked } from './nav.js';
+import { createSlice } from './slice.js';
 import {
   clamp, lerp, mPerspective, mOrtho, mLookAt, mMultiply, mTransformPoint,
   qAxisAngle, qMul, qNormalize, qRotateVec, add, sub, scale, normalize, length,
@@ -29,6 +30,7 @@ try {
 
 const sim = buildSanctumWorld();
 const world = sim.world;
+let slice = null;
 
 // Pre-advance for deterministic screenshots / verification (?simTime=4).
 const preAdvance = parseFloat(params.get('simTime') || '0');
@@ -85,14 +87,25 @@ const input = { keys: new Set(), dragDX: 0, dragDY: 0, dragging: false, wheel: 0
 addEventListener('keydown', (e) => {
   if (e.code === 'Space') e.preventDefault();
   input.keys.add(e.code);
-  const modes = ['orbit', 'fp', 'iso', 'ship', 'cinematic', 'raycast'];
-  const digit = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
+  const modes = ['orbit', 'fp', 'tp', 'iso', 'ship', 'cinematic', 'raycast'];
+  const digit = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].indexOf(e.code);
   if (digit >= 0) setMode(modes[digit]);
+  if (!e.repeat && slice) {
+    if (e.code === 'KeyE' && mode !== 'orbit') slice.interact();
+    if (e.code === 'KeyF' && (mode === 'fp' || mode === 'tp')) slice.attack();
+    if (e.code === 'KeyB') slice.build();
+    if (e.code === 'KeyH') slice.useTonic();
+    if (e.code === 'KeyV') {
+      document.getElementById('opt-dev').checked = slice.toggleDev();
+    }
+  }
 });
 addEventListener('keyup', (e) => input.keys.delete(e.code));
 for (const el of [canvas, raycastCanvas]) {
   el.addEventListener('pointerdown', (e) => {
     input.dragging = true; el.setPointerCapture(e.pointerId);
+    input.downX = e.clientX; input.downY = e.clientY;
+    input.pointerX = e.clientX; input.pointerY = e.clientY;
   });
   el.addEventListener('pointermove', (e) => {
     input.pointerX = e.clientX; input.pointerY = e.clientY;
@@ -101,7 +114,15 @@ for (const el of [canvas, raycastCanvas]) {
       input.dragDY += e.movementY || 0;
     }
   });
-  el.addEventListener('pointerup', () => { input.dragging = false; });
+  el.addEventListener('pointerup', (e) => {
+    input.dragging = false;
+    if (mode === 'iso' && slice &&
+        Math.hypot(e.clientX - (input.downX || 0), e.clientY - (input.downY || 0)) < 6) {
+      const cam = cameraFor(canvas.clientWidth / canvas.clientHeight);
+      const picked = isoPointerWorld(cam);
+      if (picked) slice.orderSquadAt(picked, e.shiftKey);
+    }
+  });
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
     input.wheel += Math.sign(e.deltaY);
@@ -123,12 +144,14 @@ let mode = 'orbit';
 
 const HELP = {
   orbit: '<b>Orbit / free-flight.</b> Drag to orbit, wheel to zoom, ' +
-    '<b>WASD/QE</b> pan the focus. Keys <b>1–6</b> switch perspective — ' +
+    '<b>WASD/QE</b> pan the focus. Keys <b>1–7</b> switch perspective — ' +
     'the world never resets.',
-  fp: '<b>First-person.</b> Drag to look, <b>WASD</b> move, <b>Shift</b> sprint. ' +
-    'Hall walls block movement.',
-  iso: '<b>Isometric tactical.</b> Orthographic 2:1 projection. Drag to pan, ' +
-    'wheel to zoom. Pointer readout shows screen→world ground position.',
+  fp: '<b>First-person.</b> Drag to look, <b>WASD</b> move, <b>Shift</b> sprint, ' +
+    '<b>E</b> interact, <b>F</b> fire. Hall walls and the closed door block movement.',
+  tp: '<b>Third-person.</b> Drag to look, <b>WASD</b> move, <b>E</b> interact, ' +
+    '<b>F</b> fire, <b>B</b> build at settlement, <b>H</b> tonic, <b>V</b> developer mode.',
+  iso: '<b>Isometric tactical.</b> Drag to pan, wheel to zoom, <b>click</b> orders ' +
+    'the squad to move, <b>Shift+click</b> attack order. Pointer shows world position.',
   ship: '<b>Spacecraft 6DOF.</b> <b>W/S</b> thrust, <b>A/D</b> strafe, ' +
     '<b>R/F</b> rise/sink, <b>Q/E</b> roll, drag to pitch/yaw. ' +
     'Momentum persists; radar forward is up.',
@@ -159,7 +182,7 @@ document.querySelectorAll('#modes button').forEach((b) =>
   b.addEventListener('click', () => setMode(b.dataset.mode)));
 document.getElementById('btn-reset-view').addEventListener('click', () => {
   if (mode === 'orbit') Object.assign(orbit, { target: [0, 3.0, 0], yaw: 0.38, pitch: 0.27, dist: 21 });
-  if (mode === 'fp' || mode === 'raycast') Object.assign(fp, { pos: [0, 2.1, 10.5], yaw: 0, pitch: -0.06 });
+  if (mode === 'fp' || mode === 'tp' || mode === 'raycast') Object.assign(fp, { pos: [0, 2.1, 10.5], yaw: 0, pitch: -0.06 });
   if (mode === 'iso') Object.assign(iso, { center: [0, 0, 0], halfHeight: 13 });
   if (mode === 'ship') {
     shipState.pos = [15.5, 1.7, 6.5]; shipState.quat = [0, 0, 0, 1];
@@ -168,8 +191,33 @@ document.getElementById('btn-reset-view').addEventListener('click', () => {
   if (mode === 'cinematic') cinematicT = 0;
 });
 syncControls();
-setMode(['orbit', 'fp', 'iso', 'ship', 'cinematic', 'raycast'].includes(params.get('mode'))
+setMode(['orbit', 'fp', 'tp', 'iso', 'ship', 'cinematic', 'raycast'].includes(params.get('mode'))
   ? params.get('mode') : 'orbit');
+
+// --- Wave 4 vertical slice ---
+slice = createSlice({
+  world, sim, fp, shipState, setMode, getMode: () => mode,
+  els: {
+    quest: document.getElementById('quest'),
+    playerhud: document.getElementById('playerhud'),
+    dialogue: document.getElementById('dialogue'),
+    prompt: document.getElementById('prompt'),
+    dev: document.getElementById('dev'),
+  },
+});
+document.getElementById('opt-dev').addEventListener('change', (e) => {
+  if (e.target.checked !== slice.devMode) slice.toggleDev();
+});
+document.getElementById('opt-combat').addEventListener('change', (e) =>
+  slice.setSystem('combat', e.target.checked));
+document.getElementById('opt-economy').addEventListener('change', (e) =>
+  slice.setSystem('economy', e.target.checked));
+document.getElementById('btn-save-game').addEventListener('click', () => slice.save());
+document.getElementById('btn-load-game').addEventListener('click', () => slice.load());
+if (params.get('scene')) slice.preset(params.get('scene'));
+if (params.get('dev') === '1') {
+  document.getElementById('opt-dev').checked = slice.toggleDev();
+}
 
 const CINEMATIC_KEYS = [
   { pos: [16, 7, 18], target: [0, 3.4, 0] },
@@ -199,7 +247,7 @@ function updateControllers(dt) {
     if (key('KeyA')) orbit.target = add(orbit.target, scale(right, -speed));
     if (key('KeyE')) orbit.target[1] += speed;
     if (key('KeyQ')) orbit.target[1] -= speed;
-  } else if (mode === 'fp' || mode === 'raycast') {
+  } else if (mode === 'fp' || mode === 'tp' || mode === 'raycast') {
     fp.yaw -= dragX * 0.0042;
     fp.pitch = clamp(fp.pitch - dragY * 0.0042, -1.25, 1.25);
     const speed = (key('ShiftLeft', 'ShiftRight') ? 8.5 : 4.2) * dt;
@@ -217,7 +265,8 @@ function updateControllers(dt) {
       const cell = worldToCell(next[0], next[2]);
       const inGrid = cell[0] >= 0 && cell[1] >= 0 &&
         cell[0] < SANCTUM_GRID[0].length && cell[1] < SANCTUM_GRID.length;
-      if (!inGrid || !isBlocked(SANCTUM_GRID, cell[0], cell[1])) fp.pos = next;
+      const blocked = inGrid && isBlocked(SANCTUM_GRID, cell[0], cell[1]);
+      if (!blocked && !(slice && slice.doorBlocksAt(next))) fp.pos = next;
     }
     fp.pos[0] = clamp(fp.pos[0], -26, 26);
     fp.pos[2] = clamp(fp.pos[2], -26, 26);
@@ -303,6 +352,13 @@ function cameraFor(aspect) {
       qMul(qAxisAngle([0, 1, 0], fp.yaw), qAxisAngle([1, 0, 0], fp.pitch)), [0, 0, -1]);
     const target = add(fp.pos, dir);
     return { pos: [...fp.pos], view: mLookAt(fp.pos, target, [0, 1, 0]), proj: persp(1.12) };
+  }
+  if (mode === 'tp') {
+    const back = [Math.sin(fp.yaw) * Math.cos(fp.pitch), -Math.sin(fp.pitch) + 0.42,
+      Math.cos(fp.yaw) * Math.cos(fp.pitch)];
+    const eye = add([fp.pos[0], 1.6, fp.pos[2]], scale(back, 6.4));
+    const target = [fp.pos[0], 1.7, fp.pos[2]];
+    return { pos: eye, view: mLookAt(eye, target, [0, 1, 0]), proj: persp(1.05) };
   }
   if (mode === 'iso') {
     // 45° yaw, 30° pitch => exact 2:1 isometric diamond.
@@ -489,7 +545,7 @@ function frame(now) {
   frameTimes.push(dtMs);
   if (frameTimes.length > 240) frameTimes.shift();
 
-  if (!options.paused) updateSanctum(sim, dt);
+  if (!options.paused) { updateSanctum(sim, dt); if (slice) slice.update(dt); }
   updateControllers(dt);
 
   // Adaptive resolution: trade pixels for frame time, never sim correctness.
@@ -557,5 +613,5 @@ window.__trigame = {
   get frameTimes() { return [...frameTimes]; },
   get simTime() { return sim.time; },
   get entityCount() { return world.entities.size; },
-  shipState, sim, renderer,
+  shipState, sim, renderer, slice, fp,
 };

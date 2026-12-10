@@ -20,6 +20,10 @@ import {
   parseConsoleCommand, rgbToHex, hexToRgb, applyGait, figureJoints,
   DEFAULT_ENVIRONMENT, defaultGameplay, lightDirection, mInvert,
 } from './studio-core.js';
+import {
+  BUNDLED_PACKAGE_PATHS, validateManifest, instantiatePackage,
+  parseOBJ, parseGLTF, parseGLB, inspectPNG, inspectJPEG, inspectWAV,
+} from './worldkit.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -1078,6 +1082,88 @@ function bindAssets() {
       log(`Imported asset "${entity.name}" — Spawn it from the asset browser.`, 'ok');
     } catch (err) {
       log(`Asset import failed: ${err.message}`, 'err');
+    }
+  });
+  bindWorldKit();
+}
+
+// ---------------------------------------------------------------- WorldKit
+function spawnMeshGeometry(geometry, mat, name) {
+  history.execute(addSubtreeCommand(`import ${name}`, () =>
+    world.createEntity(name, {
+      geometry, material: mat || material({ name: 'imported' }),
+      position: [orbit.target[0], 1, orbit.target[2]],
+    })));
+  refreshAll();
+}
+function bindWorldKit() {
+  const select = $('bundled-package');
+  for (const path of BUNDLED_PACKAGE_PATHS) {
+    const option = document.createElement('option');
+    option.value = path;
+    option.textContent = path.split('/')[1];
+    select.appendChild(option);
+  }
+  $('btn-spawn-package').addEventListener('click', async () => {
+    try {
+      const response = await fetch('../' + select.value);
+      if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${select.value}`);
+      const manifest = await response.json();
+      const check = validateManifest(manifest);
+      if (!check.ok) throw new Error(check.errors.join('; '));
+      history.execute(addSubtreeCommand(`spawn package ${manifest.id}`, () =>
+        instantiatePackage(world, manifest,
+          { position: [orbit.target[0], 0, orbit.target[2]] })));
+      refreshAll();
+      log(`Spawned WorldKit package ${manifest.id} (${manifest.kind}).`, 'ok');
+    } catch (err) {
+      log(`Bundled package failed: ${err.message}`, 'err');
+    }
+  });
+  const openPicker = () => $('file-package').click();
+  $('btn-import-package').addEventListener('click', openPicker);
+  $('btn-import-package-2')?.addEventListener('click', openPicker);
+  $('file-package').addEventListener('change', async () => {
+    const file = $('file-package').files[0];
+    $('file-package').value = '';
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    try {
+      if (ext === 'obj') {
+        spawnMeshGeometry(parseOBJ(await file.text()), null, file.name);
+        log(`Imported OBJ mesh ${file.name}.`, 'ok');
+      } else if (ext === 'glb') {
+        const parsed = parseGLB(await file.arrayBuffer());
+        parsed.geometries.forEach((g, i) =>
+          spawnMeshGeometry(g, parsed.materials[g.materialIndex], `${file.name}#${i}`));
+        log(`Imported GLB ${file.name}: ${parsed.geometries.length} static mesh(es).`, 'ok');
+      } else if (ext === 'gltf' || ext === 'json') {
+        const json = JSON.parse(await file.text());
+        if (json.schema === 'trigame-ascendant-package') {
+          const check = validateManifest(json);
+          if (!check.ok) throw new Error(check.errors.join('; '));
+          history.execute(addSubtreeCommand(`import package ${json.id}`, () =>
+            instantiatePackage(world, json,
+              { position: [orbit.target[0], 0, orbit.target[2]] })));
+          refreshAll();
+          log(`Imported WorldKit package ${json.id}.`, 'ok');
+        } else {
+          const parsed = parseGLTF(json);
+          parsed.geometries.forEach((g, i) =>
+            spawnMeshGeometry(g, parsed.materials[g.materialIndex], `${file.name}#${i}`));
+          log(`Imported glTF ${file.name}: ${parsed.geometries.length} static mesh(es).`, 'ok');
+        }
+      } else if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'wav') {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const info = ext === 'png' ? inspectPNG(bytes)
+          : ext === 'wav' ? inspectWAV(bytes) : inspectJPEG(bytes);
+        log(`Inspected ${file.name}: ${JSON.stringify(info)} — texture/audio ` +
+          'playback not yet wired; header validated only.', 'ok');
+      } else {
+        throw new Error(`unsupported file type .${ext}`);
+      }
+    } catch (err) {
+      log(`WorldKit import rejected: ${err.message}`, 'err');
     }
   });
 }

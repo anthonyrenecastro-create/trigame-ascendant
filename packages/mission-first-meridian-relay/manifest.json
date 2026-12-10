@@ -1,0 +1,103 @@
+{
+  "schema": "trigame-ascendant-package",
+  "version": 1,
+  "id": "mission-first-meridian-relay",
+  "name": "The First Meridian Relay",
+  "kind": "mission",
+  "packageVersion": "1.0.0",
+  "dependencies": [
+    {
+      "id": "faction-meridian-wardens",
+      "version": "^1.0.0"
+    },
+    {
+      "id": "character-ascendant-warden",
+      "version": "^1.0.0"
+    },
+    {
+      "id": "planet-vesperine-reach",
+      "version": "^1.0.0"
+    }
+  ],
+  "metadata": {
+    "author": "Axiom Zeta Innovations LLC",
+    "description": "Relight the dark relay above Vesperine Reach and report back to the Ascendant Warden.",
+    "tags": [
+      "mission",
+      "quest",
+      "dialogue"
+    ]
+  },
+  "contents": {
+    "mission": {
+      "giver": "character-ascendant-warden",
+      "faction": "faction-meridian-wardens",
+      "objectives": [
+        {
+          "id": "reach-pylon",
+          "text": "Reach the dark relay pylon",
+          "target": "planet-vesperine-reach"
+        },
+        {
+          "id": "relight-relay",
+          "text": "Relight the relay core",
+          "target": "reach-pylon"
+        },
+        {
+          "id": "report-warden",
+          "text": "Report to the Ascendant Warden",
+          "target": "character-ascendant-warden"
+        }
+      ],
+      "rewards": {
+        "aurum-alloy": 6,
+        "reputation": {
+          "faction-meridian-wardens": 25
+        }
+      }
+    },
+    "dialogue": {
+      "id": "warden-first-relay",
+      "speaker": "Ascendant Warden",
+      "lines": [
+        {
+          "id": "start",
+          "text": "The Vesperine relay has gone dark, and the lane with it.",
+          "choices": [
+            {
+              "text": "I will relight it.",
+              "next": "accept"
+            },
+            {
+              "text": "What darkened it?",
+              "next": "explain"
+            }
+          ]
+        },
+        {
+          "id": "explain",
+          "text": "Storm season, most like. The core sleeps; it is not dead.",
+          "choices": [
+            {
+              "text": "Then I will wake it.",
+              "next": "accept"
+            }
+          ]
+        },
+        {
+          "id": "accept",
+          "text": "Take the Dawn Meridian. Keep the beacon in sight, and come back lit."
+        }
+      ]
+    },
+    "gameplay": {
+      "level": 3,
+      "repeatable": false,
+      "estimatedMinutes": 20
+    }
+  },
+  "licensing": {
+    "license": "Proprietary - Copyright (c) Axiom Zeta Innovations LLC. All rights reserved.",
+    "provenance": "Original content created for TriGame Ascendant by Axiom Zeta Innovations LLC."
+  }
+}

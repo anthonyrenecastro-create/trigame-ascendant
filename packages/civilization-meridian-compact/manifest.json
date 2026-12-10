@@ -1,0 +1,39 @@
+{
+  "schema": "trigame-ascendant-package",
+  "version": 1,
+  "id": "civilization-meridian-compact",
+  "name": "The Meridian Compact",
+  "kind": "civilization",
+  "packageVersion": "1.0.0",
+  "dependencies": [],
+  "metadata": {
+    "author": "Axiom Zeta Innovations LLC",
+    "description": "A league of relay-keeping city-states bound by shared charts, beacon law, and mutual defense.",
+    "tags": [
+      "civilization",
+      "lore"
+    ]
+  },
+  "contents": {
+    "faction": {
+      "government": "council of relay keepers",
+      "capital": "Meridian Archive",
+      "values": [
+        "open charts",
+        "kept beacons",
+        "safe passage"
+      ],
+      "era": "third relay age"
+    },
+    "gameplay": {
+      "reputationTracks": [
+        "chart-keeping",
+        "beacon-tending"
+      ]
+    }
+  },
+  "licensing": {
+    "license": "Proprietary - Copyright (c) Axiom Zeta Innovations LLC. All rights reserved.",
+    "provenance": "Original content created for TriGame Ascendant by Axiom Zeta Innovations LLC."
+  }
+}

@@ -54,6 +54,21 @@
     background: #0b0a14; }
   #fallback { position: absolute; inset: 0; display: none; place-items: center;
     padding: 24px; text-align: center; color: var(--muted); }
+  #quest { top: 150px; left: 12px; max-width: 320px; font-size: 13px; line-height: 1.5; }
+  #quest b { color: var(--gold); }
+  #playerhud { left: 12px; bottom: 118px; font-size: 12.5px; line-height: 1.55; min-width: 230px; }
+  #playerhud b { color: var(--gold); }
+  #dialogue { left: 50%; bottom: 118px; transform: translateX(-50%); width: min(560px, 92vw);
+    display: none; font-size: 14px; line-height: 1.55; z-index: 5; }
+  #dialogue .speaker { color: var(--gold); letter-spacing: .08em; font-weight: 650; }
+  #dialogue button { display: block; width: 100%; text-align: left; margin-top: 6px;
+    background: #241f42; color: var(--ink); border: 1px solid #453d75; border-radius: 7px;
+    padding: 7px 10px; cursor: pointer; }
+  #dialogue button:disabled { opacity: .45; cursor: not-allowed; }
+  #prompt { left: 50%; bottom: 92px; transform: translateX(-50%); display: none;
+    font-size: 13px; color: var(--gold); z-index: 4; }
+  #dev { right: 12px; top: 300px; font-size: 12px; display: none; max-width: 300px;
+    line-height: 1.5; font-variant-numeric: tabular-nums; }
   @media (max-width: 900px) {
     #titlebar { display: none; } #help { display: none; }
     #modes { top: auto; bottom: 86px; }
@@ -74,6 +89,7 @@
 <nav class="panel" id="modes" aria-label="Camera perspective">
   <button data-mode="orbit" class="active">Orbit</button>
   <button data-mode="fp">First-person</button>
+  <button data-mode="tp">Third-person</button>
   <button data-mode="iso">Isometric</button>
   <button data-mode="ship">Spacecraft 6DOF</button>
   <button data-mode="cinematic">Cinematic</button>
@@ -93,12 +109,22 @@
   <label><input type="checkbox" id="opt-shadows" checked> Shadow map</label>
   <label><input type="checkbox" id="opt-bloom" checked> Bloom post pass</label>
   <label><input type="checkbox" id="opt-adaptive" checked> Adaptive resolution</label>
+  <label><input type="checkbox" id="opt-dev"> Developer mode</label>
+  <label><input type="checkbox" id="opt-combat" checked> Combat system</label>
+  <label><input type="checkbox" id="opt-economy" checked> Economy system</label>
   <div style="display:flex;gap:6px">
     <button id="btn-pause">Pause sim</button>
     <button id="btn-reset-view">Reset view</button>
+    <button id="btn-save-game">Save game</button>
+    <button id="btn-load-game">Load game</button>
   </div>
 </div>
 
+<div class="panel" id="quest"></div>
+<div class="panel" id="playerhud"></div>
+<div class="panel" id="dialogue"></div>
+<div class="panel" id="prompt"></div>
+<div class="panel" id="dev"></div>
 <div class="panel" id="stats">starting…</div>
 <div class="panel" id="help"></div>
 

@@ -1,0 +1,155 @@
+{
+  "schema": "trigame-ascendant-package",
+  "version": 1,
+  "id": "planet-vesperine-reach",
+  "name": "Vesperine Reach",
+  "kind": "planet",
+  "packageVersion": "1.0.0",
+  "dependencies": [
+    {
+      "id": "material-aurum-alloy",
+      "version": "^1.0.0"
+    }
+  ],
+  "metadata": {
+    "author": "Axiom Zeta Innovations LLC",
+    "description": "A dusk-lit relay world of violet highlands, ringed by a slow aurum halo.",
+    "tags": [
+      "planet",
+      "terrain",
+      "world"
+    ]
+  },
+  "contents": {
+    "geometry": {
+      "parts": [
+        {
+          "name": "highlands",
+          "kind": "terrain",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.14,
+            0.55,
+            0.14
+          ],
+          "material": "highland"
+        },
+        {
+          "name": "vesperine",
+          "kind": "sphere",
+          "position": [
+            0,
+            7.5,
+            -9
+          ],
+          "scale": [
+            5.5,
+            5.5,
+            5.5
+          ],
+          "material": "dusk"
+        },
+        {
+          "name": "halo",
+          "kind": "torus",
+          "position": [
+            0,
+            7.5,
+            -9
+          ],
+          "scale": [
+            8.5,
+            8.5,
+            8.5
+          ],
+          "material": "halo"
+        },
+        {
+          "name": "relay-crystal",
+          "kind": "crystal",
+          "position": [
+            3.4,
+            0,
+            2.6
+          ],
+          "scale": [
+            1.4,
+            1.4,
+            1.4
+          ]
+        },
+        {
+          "name": "reach-pylon",
+          "kind": "pylon",
+          "position": [
+            -3.6,
+            0,
+            1.8
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        }
+      ]
+    },
+    "materials": {
+      "highland": {
+        "baseColor": [
+          0.34,
+          0.3,
+          0.48
+        ],
+        "checkerStrength": 0.12,
+        "checkerScale": 5
+      },
+      "dusk": {
+        "baseColor": [
+          0.52,
+          0.36,
+          0.66
+        ],
+        "rimColor": [
+          1.0,
+          0.7,
+          0.45
+        ],
+        "rimStrength": 0.8,
+        "emissiveColor": [
+          0.35,
+          0.18,
+          0.45
+        ],
+        "emissiveStrength": 0.3
+      },
+      "halo": {
+        "baseColor": [
+          0.85,
+          0.62,
+          0.22
+        ],
+        "emissiveColor": [
+          0.9,
+          0.6,
+          0.15
+        ],
+        "emissiveStrength": 0.5,
+        "opacity": 0.85
+      }
+    },
+    "gameplay": {
+      "gravity": 0.92,
+      "atmosphere": "breathable",
+      "relayStatus": "dark"
+    }
+  },
+  "licensing": {
+    "license": "Proprietary - Copyright (c) Axiom Zeta Innovations LLC. All rights reserved.",
+    "provenance": "Original content created for TriGame Ascendant by Axiom Zeta Innovations LLC."
+  }
+}

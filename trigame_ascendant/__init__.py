@@ -9,7 +9,7 @@ from .scene import Camera, DirectionalLight, Material, Mesh, Node, Scene, Transf
 from .renderer import Framebuffer, RenderSettings, SoftwareRenderer, render_raycast
 from .ecs import EventBus, FixedStepper, ObjectPool, World
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "AABB", "Camera", "DirectionalLight", "EventBus", "FixedStepper",

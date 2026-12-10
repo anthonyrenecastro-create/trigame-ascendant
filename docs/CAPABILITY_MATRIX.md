@@ -1,4 +1,4 @@
-# Capability Matrix — v0.2 Wave 3 (2026-12-10)
+# Capability Matrix — v0.2.0 Wave 4 (2026-12-10)
 
 Legend: **Done** = implemented and tested · **Partial** = implemented
 subset, limits stated · **Interface** = documented slot, no implementation
@@ -112,22 +112,37 @@ All seven (BRMO Flash/Secure, pVRAM, HRM, EVIE, A.X.I.S., IFT):
 |---|---|
 | Ascendant Studio visual editor | **Done — functional slice (Wave 3)** — `web/studio.html` over the Wave 2 renderer/world: orbit viewport, exact ray-triangle click picking + highlight/axes, hierarchy (search, visibility), inspector (name/transform/flags), material cel editor (copy-on-write), translate/rotate/scale drag + numeric, grid snapping + axis keys, duplicate/delete, 14 procedural prefabs + imported-JSON assets, undo/redo, play/pause/stop(snapshot restore)/step/reset/new, project save/open (schema v1, validated) + scene export, console (help/list/select/spawn/…), perf monitor, lighting/sky/fog + quality, grid/nav/collision/trigger overlays, animation preview, agent panel, trigger/objective/faction/resource panels. **Disabled+labelled, not faked:** terrain sculpting, glTF import, playable-build export; shader viewer read-only (uniforms live, recompilation not implemented). No drag-drop placement (click-to-spawn at focus), no multi-select, transform drag is ground-plane/axis-constrained (no gizmo handles) |
 | Character/agent tooling (Wave 3) | Done (editor slice) — gait clip timeline scrub + preview + per-figure gait speed (used in play), agent FSM state/target/path readout, speed edit, A* retarget with fail-clean refusal; trigger zones evaluated in play (zone entry completes objective, verified headless) |
-| Ascendant Sanctum demo | Partial — navigable in browser across all perspectives over one persistent world (hall, core+rings+field, towers, terrain, settlement, landing platform + operable spacecraft, FK figures, A* agents, bounded particles, radar/targeting in 6DOF, raycast diagnostic); interior/doors/tactical encounters/settlement management not yet (later waves) |
+| Ascendant Sanctum demo | **Done — vertical slice (Wave 4)** — one persistent world, quest chain: Warden dialogue → crystal gathering (drone gather→deposit) → Habitat Pod construction → hostile sentinel encounter (LOS projectiles) → board spacecraft into 6DOF and exit when landed; first/third-person, isometric squad orders (click move / Shift+click attack, fail-clean), animated door with consistent movement/LOS solidity, HUD (quest/objectives, health/shield/energy, resources, inventory), developer mode (nav grid + collision volumes + entity stats), save/load. Interior is the hall/door approach, not a separate interior level; ship weapons not implemented |
 
 ## Compatibility, testing (spec §15–16)
 
 | Capability | State |
 |---|---|
-| OBJ, PNG, JSON scenes | Done |
-| glTF/GLB, JPEG, WAV | Not yet |
+| OBJ, PNG, JSON scenes | Done — Python + JS OBJ (quads, vt/vn, negative indices); PNG write (Python) + header inspection (JS) |
+| glTF/GLB, JPEG, WAV | **Partial (Wave 4)** — minimal static-mesh glTF/GLB parser (accessors/bufferViews, data-URI + BIN chunk, PBR base/emissive → cel material; no skinning/animation/textures/morphs/sparse/compression), Studio import spawns meshes; JPEG/WAV/PNG header inspection (dimensions/duration) tested with generated fixtures; texture upload + audio playback **not yet** |
 | Python SDK API | Done (`trigame_ascendant` package) |
 | Browser runtime | **Done (Wave 2)** — `web/index.html` + ES modules in `web/engine/`; serve repo root over http (ES-module CORS blocks file:// in most browsers); no dependencies |
 | Windows/Linux install docs | Done (README; stdlib-only core) |
-| Automated tests | Done — 47 Python tests + 94 Node tests (`node --test 'web/tests/*.test.mjs'`): Wave 2 engine suite + Studio core (undo/redo, picking incl. torus-hole, snapping, project round-trip/validation, hierarchy, prefabs, gait, triggers, console parsing) |
+| Automated tests | Done — 53 Python tests + 134 Node tests (`node --test 'web/tests/*.test.mjs'`): Wave 2 engine suite + Studio core (undo/redo, picking incl. torus-hole, snapping, project round-trip/validation, hierarchy, prefabs, gait, triggers, console parsing) |
 | Benchmark suite | Partial — frame-time/triangle benchmark CLI with recorded results; no GPU/memory/throughput suite yet |
+
+## WorldKit & gameplay (spec §9–§10, Wave 4)
+
+| Capability | State |
+|---|---|
+| WorldKit packages | **Done (slice)** — `web/engine/worldkit.js`, 8 bundled packages (character, spacecraft, building, planet, faction, civilization, mission/dialogue, material) with id/version/dependencies/metadata/geometry+material/behavior/gameplay/licensing+provenance; validator, dependency resolution (missing/cycle/duplicate detection), unsafe-script rejection (never evals), prefab instantiation into world, Studio file import + bundled picker; Python validator parity (`trigame_ascendant/worldkit.py`, shared schema) |
+| Gameplay framework | **Done (slice)** — `web/engine/gameplay.js`, DOM-free, each system independently disable-able: progression/XP/skill points, inventory+equipment+consumables, health/shield/energy/status effects, real-time combat (projectiles, LOS obstruction, shield-before-health), squad orders (fail-clean), dialogue trees (conditions/effects), quest state machine + rewards, faction relations, gather→deliver (deposit reachable + credited, blocked when unreachable), economy/trading (atomic), construction + population cap + training, crafting (atomic), doors (locked/opening/open, one solidity definition), versioned save/load (storage adapter + JSON round-trip). Turn-based combat, skill-tree UI, party management beyond squad orders: not yet |
+| Axiom Ascendant compatibility (§11) | Interface-level only — engine/game separation kept, WorldKit packages are the content pathway; the Axiom Ascendant application itself was not supplied, so no integration with it is claimed |
+| Axiom Zeta integrations (§12) | Interface only, disabled (unchanged) |
 
 ## Phase status (spec §17)
 
+- v0.2 Wave 4 (priorities 8–12: WorldKit, gameplay framework, Sanctum
+  vertical slice, optimization/benchmark honesty, packaging): **done** —
+  version 0.2.0, CHANGELOG.md, `scripts/check.py` clean-clone verification,
+  slice screenshots (dialogue/door/squad/settlement/combat/ship) in
+  docs/screenshots/, headless SwiftShader frame times recorded in
+  BENCHMARKS.md (not GPU evidence; targets unverified).
 - v0.2 Wave 1 (repository completeness + foundation audit): **done**.
 - v0.2 Wave 3 (priorities 6–7: Ascendant Studio + character/agent
   integration): **done** — functional editor slice above, 94 Node tests,

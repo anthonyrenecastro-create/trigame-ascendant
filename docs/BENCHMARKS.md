@@ -45,3 +45,16 @@ Native compiled core or GPU backend for the polygonal/cinematic modes;
 triangle batching/instancing; frustum + occlusion culling; hybrid
 small-triangle rasterization. Simulation already runs at fixed 60 Hz
 independent of render rate.
+
+## Wave 4 headless browser numbers (2026-12-10)
+
+Vertical-slice scenes in headless Chromium (SwiftShader software GL,
+Low profile, 832×430 render): median frame EMA roughly 100–190 ms in
+third-person/isometric slice scenes (~14–22k triangles, ~95–306 draw
+calls, 377 entities) and ~350 ms in the first-person dialogue scene.
+These are software-rasterizer numbers on a shared-CPU VM — **not** GPU
+evidence. The 30 FPS @720p / 60 FPS @1080p accelerated targets remain
+**unverified** until measured on real GPU hardware; the CPU reference
+backend numbers above stand (~0.6 FPS at 640×360, target not met).
+Simulation is fixed-step friendly and independent of render rate;
+adaptive resolution trades pixels, never simulation correctness.

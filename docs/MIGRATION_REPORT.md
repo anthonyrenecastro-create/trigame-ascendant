@@ -1,4 +1,4 @@
-# Migration Report — TriGame Ascendant v0.2 (Waves 1–3, 2026-12-10)
+# Migration Report — TriGame Ascendant v0.2 (Waves 1–4, 2026-12-10)
 
 Wave 1 scope: repair repository completeness (the 12 missing Python
 modules), audit + preserve the five foundations, and migrate the
@@ -84,16 +84,44 @@ capture now also happens on first input so edits are undoable even if
 focus events are missed. Editor deletions of core/rings/figures are
 null-guarded in `updateSanctum` (play mode cannot crash).
 
-## Planned for later waves (NOT done in Wave 3)
+## Implemented in Wave 4 (WorldKit + gameplay + vertical slice, priorities 8–12)
+
+| Source / spec | Destination | Modifications / notes | Verification |
+|---|---|---|---|
+| Strategic demo economy | `gameplay.js` gather→deliver, construction, population, trade | **Deposit redesigned reachable + credited** (original unreachable); per-state resource pools; unreachable node/depot → `blocked`, never through walls | gameplay tests: full loop state sequence, deposit credits, blocked cases |
+| Tactical demo squad/progression | `gameplay.js` squad orders, progression, inventory/equipment, factions | 48 declared approaches remain classified in FOUNDATION_AUDIT; only justified systems implemented as testable modules, flags never counted | gameplay tests: squad fail-clean, XP/skill, equip/use, faction bands |
+| Raycaster + limb demos doors/interactives | `gameplay.js` doors + `slice.js` door/interact | One solidity definition (`openness > 0.8`) for movement and LOS; locked state refuses | door tests + slice-door screenshot |
+| Terminal Decent ship systems | `slice.js` boarding/exit + existing 6DOF HUD | Board only after encounter; exit only landed+slow; ship weapons still not implemented | slice-ship screenshot; CDP stage checks |
+| v0.2 §9 WorldKit | `worldkit.js` + `packages/` (8) + Studio import/picker | Validator, dependency topo/cycle/missing, script rejection (no eval), prefab instantiation; Python validator parity | 19 WorldKit Node tests + 6 Python tests; bundled set resolves |
+| v0.2 §9 formats | `worldkit.js` OBJ/glTF/GLB/PNG/JPEG/WAV | Static glTF/GLB only (labeled); media header inspection only, no texture upload/audio yet | Generated-fixture parser tests |
+| v0.2 §10 gameplay | `gameplay.js` + `slice.js` quest chain | Dialogue→gather→construct→combat→board; systems independently disable-able (combat/economy toggles in UI, rest via config) | 21 gameplay tests; 6 slice screenshots, CDP-verified stages, zero page errors |
+
+## Planned / remaining (NOT done in Wave 4)
 
 | Item | Source / spec | Planned destination | Notes |
 |---|---|---|---|
 | Spacecraft weapons (targeting lead, homing projectiles) | Terminal Decent | gameplay modules | Energy/shield/hull + radar + target bracket done in Wave 2 (projection bugs fixed); weapons not yet. |
-| Strategic economy (gather/deposit loop, production, factions) | Strategic demo | gameplay/strategy modules | Deposit state machine must be redesigned (original unreachable); per-faction pools; reachability-checked resource assignment. |
-| Tactical squad control, cover, equipment, progression | Tactical demo | gameplay modules | 48 declared approaches: implement only where technically justified, as testable modules; flags alone never count. |
-| Doors/interactives/inventory, FP controller | Raycaster + limb demos | gameplay modules | One consistent definition of "solid" for movement/LOS/projectiles. |
-| WorldKit packages, full gameplay framework | v0.2 §9–§10 | later waves | Studio (Wave 3) covers §8 slice + trigger/objective/faction/resource definitions; package import beyond JSON entity assets, economy/combat systems remain later. No decorative controls; every control wired or explicitly disabled/labelled. |
-| glTF/GLB, JPEG, WAV | v0.2 §9 | `assets` | OBJ/PNG/PPM/JSON only today. |
+| Strategic production queues / autonomous factions | Strategic demo | gameplay modules | Gather/deposit/construction/population done Wave 4; unit production queues and autonomous faction AI not yet. |
+| Tactical cover system | Tactical demo | gameplay modules | Squad/equipment/progression done Wave 4; cover mechanics not yet. |
+| Interior levels | Raycaster demo | world content | Door/interactives/inventory/FP+TP done Wave 4; separate interior level not yet. |
+| Turn-based combat, skill-tree UI, party management | v0.2 §10 | gameplay modules | Real-time combat + squad done Wave 4; turn-based mode and skill-tree UI not yet. |
+| glTF skinning/animation/textures, texture upload, audio playback | v0.2 §9 | renderer/worldkit | Static glTF/GLB + media header inspection done Wave 4; the rest not yet. |
+
+## Verification summary (Wave 4)
+
+- `node --test 'web/tests/*.test.mjs'` — 134 tests passing
+  (94 Waves 2–3 + 19 WorldKit + 21 gameplay).
+- `python3 -m unittest discover -s tests` — 53 tests passing
+  (47 + 6 WorldKit validator parity).
+- `python3 scripts/check.py` — both suites + bundled package validation.
+- Headless Chromium (SwiftShader) via CDP, mechanically inlined bundle of
+  the identical modules (VM Chromium blocks localhost/file module loads):
+  slice screenshots dialogue/door/squad/settlement/combat/ship in
+  docs/screenshots/, visually inspected; CDP stage/mode/entity checks,
+  zero page errors. Screenshot inspection caught a blocked squad
+  destination cell and a settlement-radius build refusal — both fixed and
+  re-shot. Frame times are software-GL numbers, not GPU evidence.
+- `foundations/` sha256 unchanged; no foundation game names in product code.
 
 ## Verification summary (Wave 3)
 

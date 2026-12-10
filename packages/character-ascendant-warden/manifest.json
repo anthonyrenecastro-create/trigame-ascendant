@@ -1,0 +1,55 @@
+{
+  "schema": "trigame-ascendant-package",
+  "version": 1,
+  "id": "character-ascendant-warden",
+  "name": "Ascendant Warden",
+  "kind": "character",
+  "packageVersion": "1.0.0",
+  "dependencies": [],
+  "metadata": {
+    "author": "Axiom Zeta Innovations LLC",
+    "description": "A biomechanical relay warden with a resonant chest core, patrolling the beacon lanes.",
+    "tags": [
+      "character",
+      "warden",
+      "npc"
+    ]
+  },
+  "contents": {
+    "geometry": {
+      "kind": "figure"
+    },
+    "materials": {
+      "warden-plate": {
+        "baseColor": [
+          0.48,
+          0.46,
+          0.62
+        ],
+        "specularStrength": 0.55
+      }
+    },
+    "behavior": {
+      "role": "patrol",
+      "speed": 1.6,
+      "perceptionRadius": 14,
+      "states": [
+        "patrol",
+        "investigate",
+        "greet",
+        "guard"
+      ],
+      "greeting": "The lane is lit, traveler."
+    },
+    "gameplay": {
+      "faction": "faction-meridian-wardens",
+      "health": 120,
+      "level": 5,
+      "dialogueId": "warden-greeting"
+    }
+  },
+  "licensing": {
+    "license": "Proprietary - Copyright (c) Axiom Zeta Innovations LLC. All rights reserved.",
+    "provenance": "Original content created for TriGame Ascendant by Axiom Zeta Innovations LLC."
+  }
+}

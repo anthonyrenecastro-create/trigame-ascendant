@@ -175,6 +175,15 @@
     <div class="row wrap">
       <button id="btn-import-asset">Import asset JSON…</button>
       <input type="file" id="file-asset" accept=".json,application/json" hidden>
+      <button id="btn-import-package">Import WorldKit / mesh…</button>
+      <input type="file" id="file-package" hidden
+        accept=".json,.obj,.gltf,.glb,.png,.jpg,.jpeg,.wav">
+      <select id="bundled-package" aria-label="Bundled WorldKit package"></select>
+      <button id="btn-spawn-package">Spawn bundled package</button>
+      <p class="muted small">WorldKit packages are validated (scripts rejected,
+        dependencies resolved); OBJ/glTF/GLB static meshes spawn at focus;
+        PNG/JPEG/WAV are header-inspected (texture upload not yet — procedural
+        patterns remain the material model).</p>
     </div>
     <div id="imported-assets" style="display:grid;gap:5px;margin-top:6px"></div>
   </section>
@@ -371,7 +380,7 @@
         in the console.</div>
       <div class="row wrap">
         <button disabled title="Planned for a later wave">Export playable build (planned)</button>
-        <button disabled title="WorldKit wave">Import glTF/GLB (planned — WorldKit)</button>
+        <button id="btn-import-package-2">Import glTF/GLB / WorldKit…</button>
         <button disabled title="Planned for a later wave">Terrain sculpting brush (planned)</button>
       </div>
     </div>

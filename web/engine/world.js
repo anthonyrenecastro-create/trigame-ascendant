@@ -303,6 +303,7 @@ export function updateSanctum(sim, dt) {
 
   // Agents follow A* paths; on arrival pick a new reachable goal.
   for (const agent of sim.agents) {
+    if (agent.manual) continue; // squad-ordered by the vertical slice
     let remaining = agent.speed * dt;
     while (remaining > 0 && agent.pathIndex < agent.path.length) {
       const target = agent.path[agent.pathIndex];

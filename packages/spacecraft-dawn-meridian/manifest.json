@@ -1,0 +1,188 @@
+{
+  "schema": "trigame-ascendant-package",
+  "version": 1,
+  "id": "spacecraft-dawn-meridian",
+  "name": "Dawn Meridian",
+  "kind": "spacecraft",
+  "packageVersion": "1.0.0",
+  "dependencies": [
+    {
+      "id": "material-aurum-alloy",
+      "version": "^1.0.0"
+    }
+  ],
+  "metadata": {
+    "author": "Axiom Zeta Innovations LLC",
+    "description": "A single-pilot relay skiff with aurum-alloy wings and twin resonance engines.",
+    "tags": [
+      "spacecraft",
+      "skiff",
+      "vehicle"
+    ]
+  },
+  "contents": {
+    "geometry": {
+      "parts": [
+        {
+          "name": "hull",
+          "kind": "prism",
+          "position": [
+            0,
+            0.55,
+            0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            3.2
+          ],
+          "material": "hull"
+        },
+        {
+          "name": "canopy",
+          "kind": "sphere",
+          "position": [
+            0,
+            0.95,
+            0.55
+          ],
+          "scale": [
+            0.62,
+            0.5,
+            1.0
+          ],
+          "material": "canopy"
+        },
+        {
+          "name": "wing-left",
+          "kind": "box",
+          "position": [
+            -1.05,
+            0.45,
+            -0.9
+          ],
+          "scale": [
+            1.5,
+            0.12,
+            0.8
+          ],
+          "material": "hull"
+        },
+        {
+          "name": "wing-right",
+          "kind": "box",
+          "position": [
+            1.05,
+            0.45,
+            -0.9
+          ],
+          "scale": [
+            1.5,
+            0.12,
+            0.8
+          ],
+          "material": "hull"
+        },
+        {
+          "name": "engine-left",
+          "kind": "cylinder",
+          "position": [
+            -0.42,
+            0.5,
+            -1.55
+          ],
+          "scale": [
+            0.36,
+            0.7,
+            0.36
+          ],
+          "material": "trim"
+        },
+        {
+          "name": "engine-right",
+          "kind": "cylinder",
+          "position": [
+            0.42,
+            0.5,
+            -1.55
+          ],
+          "scale": [
+            0.36,
+            0.7,
+            0.36
+          ],
+          "material": "trim"
+        },
+        {
+          "name": "resonance-core",
+          "kind": "octahedron",
+          "position": [
+            0,
+            0.75,
+            -0.35
+          ],
+          "scale": [
+            0.34,
+            0.55,
+            0.34
+          ],
+          "material": "trim"
+        }
+      ]
+    },
+    "materials": {
+      "hull": {
+        "baseColor": [
+          0.36,
+          0.38,
+          0.52
+        ],
+        "specularStrength": 0.6,
+        "checkerStrength": 0.1,
+        "checkerScale": 4
+      },
+      "canopy": {
+        "baseColor": [
+          0.3,
+          0.72,
+          0.78
+        ],
+        "emissiveColor": [
+          0.2,
+          0.7,
+          0.8
+        ],
+        "emissiveStrength": 0.45,
+        "opacity": 0.9
+      },
+      "trim": {
+        "baseColor": [
+          0.85,
+          0.62,
+          0.22
+        ],
+        "specularStrength": 0.8,
+        "emissiveColor": [
+          0.9,
+          0.6,
+          0.15
+        ],
+        "emissiveStrength": 0.35
+      }
+    },
+    "behavior": {
+      "role": "vehicle",
+      "maxSpeed": 42,
+      "turnRate": 1.8
+    },
+    "gameplay": {
+      "seats": 1,
+      "cargoCapacity": 24,
+      "faction": "faction-meridian-wardens"
+    }
+  },
+  "licensing": {
+    "license": "Proprietary - Copyright (c) Axiom Zeta Innovations LLC. All rights reserved.",
+    "provenance": "Original content created for TriGame Ascendant by Axiom Zeta Innovations LLC."
+  }
+}

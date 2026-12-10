@@ -1,0 +1,45 @@
+{
+  "schema": "trigame-ascendant-package",
+  "version": 1,
+  "id": "faction-meridian-wardens",
+  "name": "Wardens of the Meridian",
+  "kind": "faction",
+  "packageVersion": "1.0.0",
+  "dependencies": [
+    {
+      "id": "civilization-meridian-compact",
+      "version": "^1.0.0"
+    }
+  ],
+  "metadata": {
+    "author": "Axiom Zeta Innovations LLC",
+    "description": "Beacon tenders and route guards sworn to keep the Meridian relays lit and the lanes safe.",
+    "tags": [
+      "faction",
+      "wardens"
+    ]
+  },
+  "contents": {
+    "faction": {
+      "alignment": "lawful",
+      "color": "#e3b341",
+      "home": "Meridian Archive",
+      "ranks": [
+        "lantern-bearer",
+        "relay warden",
+        "high warden"
+      ],
+      "relations": {
+        "meridian-compact": "sworn service"
+      }
+    },
+    "gameplay": {
+      "reputation": "meridian-wardens",
+      "hostile": false
+    }
+  },
+  "licensing": {
+    "license": "Proprietary - Copyright (c) Axiom Zeta Innovations LLC. All rights reserved.",
+    "provenance": "Original content created for TriGame Ascendant by Axiom Zeta Innovations LLC."
+  }
+}
